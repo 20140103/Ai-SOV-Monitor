@@ -1,0 +1,6 @@
+{
+  "name": "AI-SOV Monitor",
+  "description": "Precision Generative Engine Optimization (GEO) analytics and Share of Voice (SOV) tracker across main LLMs for modern SEO developers.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

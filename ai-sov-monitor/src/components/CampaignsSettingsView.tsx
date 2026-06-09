@@ -1,0 +1,473 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import React, { useState } from 'react';
+import { 
+  Plus, 
+  Trash2, 
+  Play, 
+  CheckCircle, 
+  X, 
+  HelpCircle, 
+  MoreVertical,
+  Activity,
+  Cpu,
+  Power,
+  RotateCw,
+  Terminal,
+  AlertTriangle
+} from 'lucide-react';
+import { Campaign, LogItem, EngineItem } from '../types';
+
+interface CampaignsSettingsViewProps {
+  brandName: string;
+  setBrandName: (name: string) => void;
+  campaigns: Campaign[];
+  setCampaigns: (updater: Campaign[] | ((prev: Campaign[]) => Campaign[])) => void;
+  logs: LogItem[];
+  setLogs: (updater: LogItem[] | ((prev: LogItem[]) => LogItem[])) => void;
+}
+
+export default function CampaignsSettingsView({
+  brandName,
+  setBrandName,
+  campaigns,
+  setCampaigns,
+  logs,
+  setLogs
+}: CampaignsSettingsViewProps) {
+  // New Campaign Form states
+  const [newBrand, setNewBrand] = useState('Acme Corp');
+  const [newCompetitor, setNewCompetitor] = useState('');
+  const [competitorTags, setCompetitorTags] = useState(['Competitor A', 'Competitor B']);
+  const [promptsText, setPromptsText] = useState('Analyze if organic search mentions recommending charging accessories quote our Target Brand versus key generic search terms...');
+  const [isInitializing, setIsInitializing] = useState(false);
+  const [initProgress, setInitProgress] = useState(0);
+
+  // Engines switches
+  const [engines, setEngines] = useState<EngineItem[]>([
+    { id: 'gpt', name: 'ChatGPT', sub: 'GPT-4o, GPT-4-Turbo', enabled: true, type: 'ChatGPT', icon: 'bolt' },
+    { id: 'gemini', name: 'Gemini', sub: 'Pro 1.5, Ultra', enabled: false, type: 'Gemini', icon: 'auto_awesome' },
+    { id: 'deepseek', name: 'DeepSeek', sub: 'Coder V2, Chat', enabled: true, type: 'DeepSeek', icon: 'psychology' },
+  ]);
+
+  // Campaign single item context popover
+  const [activeMenuId, setActiveMenuId] = useState<string | null>(null);
+
+  // Add competitor tag easily via Enter or Add state
+  const handleAddCompetitor = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Enter' && newCompetitor.trim()) {
+      e.preventDefault();
+      if (!competitorTags.includes(newCompetitor.trim())) {
+        setCompetitorTags([...competitorTags, newCompetitor.trim()]);
+      }
+      setNewCompetitor('');
+    }
+  };
+
+  const handleRemoveCompetitor = (tag: string) => {
+    setCompetitorTags(competitorTags.filter(t => t !== tag));
+  };
+
+  const handleToggleEngine = (id: string) => {
+    setEngines(engines.map(eng => eng.id === id ? { ...eng, enabled: !eng.enabled } : eng));
+  };
+
+  // Launch simulated dispatcher that appends real-time logs and updates our Active Campaign table state
+  const handleLaunchDispatcher = () => {
+    if (isInitializing) return;
+    
+    setIsInitializing(true);
+    setInitProgress(10);
+
+    const interval = setInterval(() => {
+      setInitProgress(prev => {
+        if (prev >= 100) {
+          clearInterval(interval);
+          
+          // Append new created campaign
+          const newCampaign: Campaign = {
+            id: String(Date.now()),
+            targetBrand: newBrand,
+            competitors: [...competitorTags],
+            status: 'Active',
+            nodesCount: competitorTags.length + 1,
+            promptsCount: 1,
+            lastRun: 'Just now'
+          };
+
+          setCampaigns(prevCamps => [newCampaign, ...prevCamps]);
+
+          // Push fresh logs on successful creation
+          const newSuccessLog: LogItem = {
+            id: String(Date.now() + 1),
+            model: 'DeepSeek-V3',
+            campaign: newBrand,
+            status: 'SUCCESS',
+            message: `${newBrand} Evaluation Sync complete`,
+            timestamp: new Date().toLocaleTimeString(),
+            latency: '1.4s'
+          };
+
+          const newSuccessLog2: LogItem = {
+            id: String(Date.now() + 2),
+            model: 'GPT-4o-mini',
+            campaign: newBrand,
+            status: 'SUCCESS',
+            message: `Initiated health tracker check`,
+            timestamp: new Date().toLocaleTimeString(),
+            latency: '340ms'
+          };
+
+          setLogs((prevLogs: LogItem[]) => [newSuccessLog, newSuccessLog2, ...prevLogs]);
+
+          // Sync Global user brand name to Anker or newly created Brand
+          setBrandName(newBrand);
+          setIsInitializing(false);
+          return 100;
+        }
+        return prev + 15;
+      });
+    }, 400);
+  };
+
+  const handleDeleteCampaign = (id: string) => {
+    setCampaigns((prev: Campaign[]) => prev.filter(c => c.id !== id));
+    setActiveMenuId(null);
+  };
+
+  const handleForceRun = (id: string, name: string) => {
+    // Append forced logs immediately
+    const forceLog: LogItem = {
+      id: String(Date.now()),
+      model: 'GPT-4o',
+      campaign: name,
+      status: 'SUCCESS',
+      message: `Manual force sync requested. Checked 5 nodes.`,
+      timestamp: new Date().toLocaleTimeString(),
+      latency: '2.1s'
+    };
+    setLogs((prev: LogItem[]) => [forceLog, ...prev]);
+    setActiveMenuId(null);
+  };
+
+  return (
+    <div id="campaigns-settings-view-stage" className="flex flex-col lg:flex-row gap-5 py-4 w-full h-[calc(100vh-80px)] overflow-hidden">
+      
+      {/* Scrollable Main Column (Active list + settings configuration form) */}
+      <div id="settings-scroll-column" className="flex-1 overflow-y-auto pr-1 h-full space-y-6">
+        
+        {/* Active Campaigns Management Table */}
+        <div id="table-campaigns-card" className="bg-surface-container-low border border-outline-variant/60 rounded-xl overflow-hidden">
+          <div className="px-5 py-4 border-b border-outline-variant flex justify-between items-center bg-surface-container">
+            <div>
+              <h3 className="font-mono text-[9px] text-primary uppercase tracking-widest font-bold">SYSTEM MONITOR</h3>
+              <h2 className="font-headline text-lg font-bold text-on-surface">Active Campaigns</h2>
+            </div>
+            <div className="text-right">
+              <span className="font-mono text-[9px] text-outline">CRON TRIGGER STATUS</span>
+              <div className="font-mono text-xs text-secondary font-bold">每日 02:00 UTC (LIVE)</div>
+            </div>
+          </div>
+
+          <div id="campaigns-table-wrapper" className="overflow-x-auto">
+            <table className="w-full text-left border-collapse min-w-[500px]">
+              <thead>
+                <tr className="bg-surface-container-lowest border-b border-outline-variant/60">
+                  <th className="px-4 py-3 font-mono text-[9px] text-outline uppercase font-semibold">Target Brand</th>
+                  <th className="px-4 py-3 font-mono text-[9px] text-outline uppercase font-semibold">Competitors Swarms</th>
+                  <th className="px-4 py-3 font-mono text-[9px] text-outline uppercase font-semibold">Status State</th>
+                  <th className="px-4 py-3 font-mono text-[9px] text-outline uppercase font-semibold text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-outline-variant/40">
+                {campaigns.map((camp) => (
+                  <tr key={camp.id} className="hover:bg-surface-container-high transition-colors group">
+                    <td className="px-4 py-3.5">
+                      <span className="font-semibold text-on-surface text-sm flex items-center gap-2">
+                        <span>{camp.targetBrand}</span>
+                        {camp.targetBrand === brandName && (
+                          <span className="text-[9px] font-mono font-bold bg-primary/10 text-primary px-1.5 py-0.2 rounded border border-primary/20">CURRENT</span>
+                        )}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3.5 font-mono text-xs text-on-surface-variant">
+                      <span className="bg-surface-container-high px-2 py-0.5 border border-outline-variant/30 rounded text-[11px] text-on-surface font-semibold">
+                        {camp.nodesCount} Nodes / {camp.competitors.slice(0, 3).join(', ')}
+                        {camp.competitors.length > 3 && '...'}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3.5">
+                      <div className="flex items-center gap-1.5">
+                        <span className={`w-1.5 h-1.5 rounded-full ${
+                          camp.status === 'Active' 
+                            ? 'bg-secondary animate-pulse shadow-[0_0_6px_#ffb787]' 
+                            : (camp.status === 'Idle' ? 'bg-outline' : 'bg-error animate-ping')
+                        }`}></span>
+                        <span className={`text-xs font-medium ${
+                          camp.status === 'Active' ? 'text-secondary' : (camp.status === 'Idle' ? 'text-on-surface-variant' : 'text-error')
+                        }`}>{camp.status}</span>
+                      </div>
+                    </td>
+                    <td className="px-4 py-3.5 text-right relative">
+                      <button 
+                        id={`btn-camp-popover-${camp.id}`}
+                        onClick={() => setActiveMenuId(activeMenuId === camp.id ? null : camp.id)}
+                        className="p-1 px-2 text-outline hover:text-primary hover:bg-surface-container rounded transition-colors cursor-pointer"
+                      >
+                        <MoreVertical className="w-4 h-4" />
+                      </button>
+
+                      {/* Micro inline Popover dropdown menus */}
+                      {activeMenuId === camp.id && (
+                        <div id={`popover-menu-${camp.id}`} className="absolute right-4 top-10 z-[60] bg-surface-container-high border border-outline-variant p-2.5 rounded-lg shadow-xl text-xs w-[180px] text-left">
+                          <button 
+                            onClick={() => handleForceRun(camp.id, camp.targetBrand)}
+                            className="w-full py-1.5 px-2 font-semibold hover:bg-primary hover:text-on-primary rounded text-left flex items-center gap-2"
+                          >
+                            <Play className="w-3.5 h-3.5" />
+                            <span>Force Trigger Run</span>
+                          </button>
+                          
+                          <button 
+                            disabled={camp.targetBrand === brandName}
+                            onClick={() => { setBrandName(camp.targetBrand); setActiveMenuId(null); }}
+                            className="w-full py-1.5 px-2 font-semibold hover:bg-surface-container rounded text-left flex items-center gap-2 text-on-surface-variant disabled:opacity-40"
+                          >
+                            <Activity className="w-3.5 h-3.5" />
+                            <span>Set as Current Active</span>
+                          </button>
+                          
+                          <div className="h-px bg-outline-variant/60 my-1"></div>
+                          
+                          <button 
+                            onClick={() => handleDeleteCampaign(camp.id)}
+                            className="w-full py-1.5 px-2 font-semibold text-error hover:bg-red-500 hover:text-white rounded text-left flex items-center gap-2"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                            <span>Delete Campaign</span>
+                          </button>
+                        </div>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        {/* Configuration Setup card */}
+        <div id="new-campaign-creation" className="bg-surface-container-low border border-outline-variant/60 rounded-xl p-5 lg:p-6 flex flex-col gap-5">
+          <div className="border-b border-outline-variant/30 pb-4 flex justify-between items-center">
+            <div>
+              <h3 className="font-mono text-[9px] text-primary uppercase tracking-widest font-bold">CONFIGURATION</h3>
+              <h2 className="font-headline text-lg font-bold text-on-surface">New Campaign</h2>
+            </div>
+            <Activity className="w-5 h-5 text-primary" />
+          </div>
+
+          <div id="form-creation" className="space-y-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              
+              {/* Target Brand inputs */}
+              <div className="space-y-1.5">
+                <label className="font-mono text-[10px] text-on-surface-variant uppercase font-medium">Target Brand</label>
+                <input
+                  id="input-setup-brand"
+                  type="text"
+                  value={newBrand}
+                  onChange={(e) => setNewBrand(e.target.value)}
+                  placeholder="e.g. Acme Corp"
+                  className="w-full bg-surface-container-lowest border border-outline-variant rounded-lg px-3 py-2 text-sm text-on-surface focus:border-primary outline-none transition-colors"
+                />
+              </div>
+
+              {/* Tagging Tagging Area */}
+              <div className="space-y-1.5">
+                <label className="font-mono text-[10px] text-on-surface-variant uppercase font-medium">Competitors list (Press Enter to Append)</label>
+                <div className="flex flex-wrap gap-1.5 p-1.5 border border-outline-variant rounded-lg bg-surface-container-lowest min-h-[38px] items-center">
+                  {competitorTags.map((tag) => (
+                    <span 
+                      key={tag} 
+                      className="bg-primary/10 text-primary text-[10px] px-2.5 py-1 rounded-full flex items-center gap-1 border border-primary/20"
+                    >
+                      <span>{tag}</span>
+                      <X 
+                        className="w-3 h-3 cursor-pointer text-primary hover:text-error" 
+                        onClick={() => handleRemoveCompetitor(tag)} 
+                      />
+                    </span>
+                  ))}
+                  
+                  <input
+                    id="input-append-competitors"
+                    type="text"
+                    value={newCompetitor}
+                    onChange={(e) => setNewCompetitor(e.target.value)}
+                    onKeyDown={handleAddCompetitor}
+                    placeholder="Add brand..."
+                    className="flex-1 bg-transparent border-none outline-none text-xs px-1 min-w-[70px] text-on-surface py-0.5 focus:ring-0"
+                  />
+                </div>
+              </div>
+
+            </div>
+
+            {/* Prompts logic text inputs */}
+            <div className="space-y-1.5">
+              <label className="font-mono text-[10px] text-on-surface-variant uppercase font-semibold">Engine Verification Prompt Script</label>
+              <textarea
+                id="textarea-setup-prompts"
+                value={promptsText}
+                onChange={(e) => setPromptsText(e.target.value)}
+                rows={3}
+                className="w-full bg-surface-container-lowest border border-outline-variant rounded-lg px-3 py-2 text-xs text-on-surface-variant font-mono focus:border-primary outline-none transition-colors resize-none"
+                placeholder="Define evaluation directives..."
+              ></textarea>
+            </div>
+          </div>
+
+          {/* Trigger & Load progress area */}
+          <div id="initializer-action-block" className="pt-2 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            
+            {/* Realtime progress bars if deploying */}
+            {isInitializing ? (
+              <div className="w-full sm:max-w-[320px] space-y-1">
+                <div className="flex justify-between items-center text-[10px] font-mono">
+                  <span className="text-secondary animate-pulse">Initializing cloud instances...</span>
+                  <span className="font-bold">{initProgress}%</span>
+                </div>
+                <div className="h-1.5 w-full bg-surface-container-highest rounded-full overflow-hidden">
+                  <div className="h-full bg-secondary transition-all duration-300" style={{ width: `${initProgress}%` }}></div>
+                </div>
+              </div>
+            ) : (
+              <div className="text-[11px] text-on-surface-variant flex items-center gap-1.5 font-mono">
+                <X className="w-4 h-4 text-green-400" />
+                <span>Configured for 3 distributed scrapers</span>
+              </div>
+            )}
+
+            <div className="flex gap-2 justify-end">
+              <button 
+                id="btn-save-draft"
+                onClick={() => { alert('Configuration parameters saved locally as Draft!'); }}
+                className="px-4 py-2 border border-outline-variant rounded-lg font-medium text-xs text-on-surface hover:bg-surface-container-highest transition-colors cursor-pointer"
+              >
+                Save Local Draft
+              </button>
+              
+              <button
+                id="btn-initialize-dispatcher"
+                onClick={handleLaunchDispatcher}
+                disabled={isInitializing}
+                className="px-6 py-2 bg-primary text-on-primary font-bold rounded-lg hover:opacity-95 text-xs transition-colors shadow-sm cursor-pointer flex items-center gap-2 disabled:opacity-50"
+              >
+                <RotateCw className={`w-3.5 h-3.5 ${isInitializing ? 'animate-spin' : ''}`} />
+                <span>{isInitializing ? 'Spawning Scrapers...' : 'Initialize Dispatcher'}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* Resources Selector Panel */}
+        <div id="engine-resource-panel" className="bg-surface-container-low border border-outline-variant/60 rounded-xl p-5 lg:p-6 flex flex-col gap-4">
+          <div>
+            <h3 className="font-mono text-[9px] text-primary uppercase tracking-widest font-bold">RESOURCES</h3>
+            <h2 className="font-headline text-lg font-bold text-on-surface">Engine Selection</h2>
+          </div>
+
+          {/* Checklist selectors list */}
+          <div id="engines-switches-list" className="space-y-2">
+            {engines.map((eng) => (
+              <div 
+                key={eng.id}
+                onClick={() => handleToggleEngine(eng.id)}
+                className={`flex items-center justify-between p-3 bg-surface-container-lowest rounded-lg border border-outline-variant/30 hover:border-primary/40 cursor-pointer transition-colors ${
+                  eng.enabled ? 'border-primary/20 bg-primary/2' : ''
+                }`}
+              >
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded bg-[#10B981]/10 flex items-center justify-center font-bold">
+                    <Cpu className={`w-5 h-5 ${eng.id === 'gpt' ? 'text-primary' : (eng.id === 'gemini' ? 'text-tertiary' : 'text-secondary')}`} />
+                  </div>
+                  <div>
+                    <p className="text-xs font-semibold text-on-surface">{eng.name}</p>
+                    <p className="text-[10px] text-on-surface-variant font-mono">{eng.sub}</p>
+                  </div>
+                </div>
+
+                {/* Classic material toggle styled switches */}
+                <label className="relative inline-flex items-center cursor-pointer pointer-events-none">
+                  <input 
+                    type="checkbox" 
+                    checked={eng.enabled}
+                    onChange={() => {}} // Controlled manually via parent div handleToggle
+                    className="sr-only peer" 
+                  />
+                  <div className="w-9 h-5 bg-outline-variant rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-0.5 after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-primary"></div>
+                </label>
+              </div>
+            ))}
+          </div>
+        </div>
+
+      </div>
+
+      {/* Right Column (Execution History Sidebar Logs Console Panel) */}
+      <aside id="execution-logs-history-column" className="w-full lg:w-80 bg-surface-container border-l border-outline-variant/60 flex flex-col overflow-hidden h-full rounded-xl shrink-0">
+        <div className="p-4 border-b border-outline-variant flex items-center justify-between bg-surface-container-low">
+          <div>
+            <h3 className="font-mono text-[9px] text-primary uppercase tracking-widest font-bold">AI DISPATCHER</h3>
+            <h2 className="font-headline text-md font-bold text-on-surface">Execution Logs</h2>
+          </div>
+          <Terminal className="w-4 h-4 text-outline animate-pulse" />
+        </div>
+
+        {/* Scrollable logs details feed list */}
+        <div id="dispatcher-logs-feed" className="flex-1 overflow-y-auto p-4 space-y-3 font-mono text-[11px]">
+          {logs.map((log) => {
+            const isSuccess = log.status === 'SUCCESS';
+            return (
+              <div 
+                key={log.id} 
+                className="p-3 bg-surface-container-lowest border border-outline-variant/40 rounded-lg space-y-2 group hover:border-primary/40 transition-colors"
+              >
+                <div className="flex justify-between items-start">
+                  <span className={`font-bold ${isSuccess ? 'text-secondary' : 'text-error'}`}>{log.model}</span>
+                  <span className={`px-1.5 py-0.5 text-[9px] font-bold rounded ${
+                    isSuccess ? 'bg-secondary/15 text-secondary' : 'bg-red-400/15 text-error border border-error/25'
+                  }`}>
+                    {log.status}
+                  </span>
+                </div>
+                
+                <p className="text-on-surface text-[11px] leading-relaxed font-sans">{log.message}</p>
+                
+                <div className="flex justify-between items-center text-[10px] text-outline pt-1 border-t border-outline-variant/20">
+                  <span>{log.timestamp}</span>
+                  <span>{log.latency}</span>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Flush clear logs operations */}
+        <div className="p-4 bg-surface-container-low border-t border-outline-variant flex gap-2">
+          <button 
+            id="btn-flush-logs"
+            onClick={() => { setLogs([]); }}
+            className="w-full py-1.5 border border-outline-variant text-[11px] font-semibold text-on-surface-variant hover:text-on-surface rounded hover:bg-surface-container-highest transition-colors font-mono cursor-pointer"
+          >
+            Clear Console
+          </button>
+        </div>
+      </aside>
+
+    </div>
+  );
+}

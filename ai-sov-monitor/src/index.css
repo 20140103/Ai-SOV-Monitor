@@ -1,0 +1,146 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap');
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-headline: "Space Grotesk", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  /* Custom palette aligned with Geometric Balance theme specification */
+  --color-primary: #0052ff; /* Pristine Architectural Cobalt Blue */
+  --color-on-primary: #ffffff;
+  
+  --color-secondary: #ff4f00; /* Sharp Safety Orange */
+  --color-on-secondary: #ffffff;
+  
+  --color-tertiary: #8b5cf6; /* Structured Violet */
+  --color-on-tertiary: #ffffff;
+  
+  --color-error: #ef4444; /* Alert Crimson */
+  --color-on-error: #ffffff;
+  --color-error-container: #fee2e2;
+  --color-on-error-container: #991b1b;
+
+  --color-background: #f4f6f9; /* Clean Technical Slate Canvas */
+  --color-surface: #ffffff; /* Immaculate Content Blocks */
+  --color-surface-dim: #f8fafc;
+  --color-surface-bright: #ffffff;
+  
+  /* Surface Container levels mapped for exact depth contrast */
+  --color-surface-container-lowest: #f1f5f9; /* Canvas alternate background tint */
+  --color-surface-container-low: #f8fafc; /* Crisp paper tint */
+  --color-surface-container: #ffffff; /* Primary module backgrounds */
+  --color-surface-container-high: #f1f5f9; /* Contrast border backing */
+  --color-surface-container-highest: #e2e8f0; /* Darker structure blocks */
+  
+  --color-on-background: #0f172a; /* Slate 900 Ink */
+  --color-on-surface: #0f172a; /* Slate 900 ink */
+  --color-on-surface-variant: #475569; /* Slate 600 secondary text */
+  
+  --color-primary-container: #eff6ff; /* Light cobalt overlay for active status */
+  --color-on-primary-container: #1e40af; /* Deep blue ink */
+  
+  --color-secondary-container: #fff7ed; /* Light orange overlay */
+  --color-on-secondary-container: #ea580c; /* Deep orange ink */
+
+  --color-tertiary-container: #f5f3ff;
+  --color-on-tertiary-container: #6d28d9;
+
+  --color-outline: #cbd5e1; /* Main structural gridline slate-300 */
+  --color-outline-variant: #e2e8f0; /* Soft structure line slate-200 */
+  
+  --color-surface-tint: #0052ff;
+  --color-inverse-surface: #0f172a;
+  --color-inverse-on-surface: #ffffff;
+  --color-inverse-primary: #3b82f6;
+
+  /* Crisp, sharp border radii for structural geometric authority */
+  --radius-sm: 0px;
+  --radius-md: 2px;
+  --radius-lg: 3px;
+  --radius-xl: 4px;
+  --radius-2xl: 4px;
+  --radius-3xl: 4px;
+}
+
+body {
+  background-color: var(--color-surface-container-lowest);
+  color: var(--color-on-background);
+  font-family: var(--font-sans);
+}
+
+.font-mono {
+  font-family: var(--font-mono), monospace;
+}
+
+/* Redefined for a luxury technical geometric wireframe look instead of blurry obsidian dark glass */
+.glass-card {
+  background-color: var(--color-surface-container);
+  border: 1.5px solid var(--color-outline);
+  box-shadow: 2px 2px 0px 0px var(--color-on-background); /* Contemporary offset shadow */
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.glass-card:hover {
+  transform: translate(-1px, -1px);
+  box-shadow: 4px 4px 0px 0px var(--color-on-background);
+}
+
+.glass-panel {
+  background-color: var(--color-surface-container);
+  border: 1px solid var(--color-outline);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
+}
+
+/* Geometric balance - flat labels and contrast tags over glowing spots */
+.status-glow {
+  box-shadow: 0 0 0 1.5px var(--color-primary);
+}
+
+.glow-amber {
+  box-shadow: 0 0 0 1.5px var(--color-secondary);
+}
+
+.glow-purple {
+  box-shadow: 0 0 0 1.5px var(--color-tertiary);
+}
+
+.glow-dot {
+  box-shadow: 0 0 0 2px rgba(251, 146, 60, 0.15);
+}
+
+/* Custom Scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--color-surface-container-low);
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--color-outline);
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--color-on-surface-variant);
+}
+
+/* High contrast tech-line */
+.tech-line {
+  background: linear-gradient(90deg, transparent, var(--color-primary), transparent);
+  height: 1px;
+}
+
+@keyframes dash {
+  to {
+    stroke-dashoffset: -40;
+  }
+}
+
+.animate-dash {
+  stroke-dasharray: 6, 4;
+  animation: dash 8s linear infinite;
+}
