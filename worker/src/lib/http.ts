@@ -34,16 +34,76 @@ export async function parseJson<T>(request: Request): Promise<T | null> {
   }
 }
 
-export function requireAuth(request: Request, env: { API_TOKEN?: string }): Response | null {
-  if (!env.API_TOKEN) return null;
+export interface AuthUser {
+  userId: string;
+  email: string;
+  name: string | null;
+}
+
+export type AuthResult =
+  | { kind: 'user'; user: AuthUser }
+  | { kind: 'service' }
+  | { kind: 'anonymous' };
+
+export function parsePath(url: URL): string[] {
+  return url.pathname.replace(/\/+$/, '').split('/').filter(Boolean);
+}
+
+function extractBearerToken(request: Request): string | null {
   const header = request.headers.get('Authorization');
-  const token = header?.startsWith('Bearer ') ? header.slice(7) : null;
-  if (!token || token !== env.API_TOKEN) {
+  return header?.startsWith('Bearer ') ? header.slice(7) : null;
+}
+
+/** Legacy static API token (service / admin access). */
+export function checkServiceToken(request: Request, env: { API_TOKEN?: string }): boolean {
+  if (!env.API_TOKEN) return false;
+  const token = extractBearerToken(request);
+  return Boolean(token && token === env.API_TOKEN);
+}
+
+export async function resolveAuth(
+  request: Request,
+  env: { API_TOKEN?: string; JWT_SECRET?: string },
+  verifyJwtFn: (token: string) => Promise<{ sub: string; email: string; name: string | null } | null>,
+): Promise<AuthResult> {
+  const token = extractBearerToken(request);
+  if (token) {
+    const payload = await verifyJwtFn(token);
+    if (payload) {
+      return {
+        kind: 'user',
+        user: { userId: payload.sub, email: payload.email, name: payload.name },
+      };
+    }
+    if (checkServiceToken(request, env)) {
+      return { kind: 'service' };
+    }
+  }
+  return { kind: 'anonymous' };
+}
+
+export function requireAuthForApi(auth: AuthResult, env: { JWT_SECRET?: string; API_TOKEN?: string }): Response | null {
+  const jwtConfigured = Boolean(env.JWT_SECRET?.trim());
+  const apiTokenConfigured = Boolean(env.API_TOKEN);
+
+  if (jwtConfigured || apiTokenConfigured) {
+    if (auth.kind === 'user' || auth.kind === 'service') return null;
     return error('Unauthorized', 401);
   }
   return null;
 }
 
-export function parsePath(url: URL): string[] {
-  return url.pathname.replace(/\/+$/, '').split('/').filter(Boolean);
+export function getUserIdScope(auth: AuthResult): string | null {
+  if (auth.kind === 'user') return auth.user.userId;
+  return null;
+}
+
+/** @deprecated Use resolveAuth + requireAuthForApi */
+export function requireAuth(request: Request, env: { API_TOKEN?: string }): Response | null {
+  if (!env.API_TOKEN) return null;
+  const token = extractBearerToken(request);
+  if (!token || token !== env.API_TOKEN) {
+    return error('Unauthorized', 401);
+  }
+  return null;
 }

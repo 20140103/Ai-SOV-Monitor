@@ -22,9 +22,10 @@ interface SidebarProps {
   activeTab: TabType;
   setActiveTab: (tab: TabType) => void;
   onNewCampaignClick?: () => void;
+  onDocsClick?: () => void;
 }
 
-export default function Sidebar({ activeTab, setActiveTab, onNewCampaignClick }: SidebarProps) {
+export default function Sidebar({ activeTab, setActiveTab, onNewCampaignClick, onDocsClick }: SidebarProps) {
   const { t } = useLanguage();
   
   const menuItems = [
@@ -107,7 +108,10 @@ export default function Sidebar({ activeTab, setActiveTab, onNewCampaignClick }:
         <a
           id="link-documentation"
           href="#docs"
-          onClick={(e) => { e.preventDefault(); }}
+          onClick={(e) => {
+            e.preventDefault();
+            onDocsClick?.();
+          }}
           className="flex items-center gap-3 p-2 text-on-surface-variant hover:text-on-surface text-xs rounded transition-colors"
         >
           <BookOpen className="w-3.5 h-3.5" />

@@ -1,4 +1,6 @@
 .wrangler/
+worker/.wrangler/
+node_modules/
 worker/node_modules/
 ai-sov-monitor/node_modules/
 

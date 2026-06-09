@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "wrangler dev",
     "build:pages-worker": "esbuild src/index.ts --bundle --outfile=../ai-sov-monitor/dist/_worker.js --format=esm --platform=browser --target=es2022",
+    "deploy:scheduler": "wrangler deploy --config wrangler.scheduler.jsonc",
     "db:migrate:local": "wrangler d1 migrations apply ai-sov-monitor --local",
     "db:migrate:remote": "wrangler d1 migrations apply ai-sov-monitor --remote"
   },

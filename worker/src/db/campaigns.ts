@@ -38,7 +38,7 @@ function validatePrompts(prompts: string[] | undefined): string[] {
 }
 
 function validateModels(models: AiModel[] | undefined): AiModel[] {
-  const allowed: AiModel[] = ['openai', 'gemini', 'deepseek'];
+  const allowed: AiModel[] = ['openai', 'gemini', 'deepseek', 'perplexity'];
   const list = (models ?? DEFAULT_MODELS).filter((m) => allowed.includes(m));
   return list.length > 0 ? list : DEFAULT_MODELS;
 }
@@ -86,28 +86,50 @@ export async function rowToCampaignDTO(db: D1Database, row: CampaignRow): Promis
   };
 }
 
-export async function listCampaigns(db: D1Database): Promise<CampaignDTO[]> {
-  const result = await db
-    .prepare(
-      `SELECT * FROM campaigns
-       WHERE deleted_at IS NULL
-       ORDER BY updated_at DESC`,
-    )
-    .all<CampaignRow>();
+export async function listCampaigns(db: D1Database, userId?: string | null): Promise<CampaignDTO[]> {
+  const result = userId
+    ? await db
+        .prepare(
+          `SELECT * FROM campaigns
+           WHERE deleted_at IS NULL AND user_id = ?
+           ORDER BY updated_at DESC`,
+        )
+        .bind(userId)
+        .all<CampaignRow>()
+    : await db
+        .prepare(
+          `SELECT * FROM campaigns
+           WHERE deleted_at IS NULL
+           ORDER BY updated_at DESC`,
+        )
+        .all<CampaignRow>();
   const rows = result.results ?? [];
   return Promise.all(rows.map((row) => rowToCampaignDTO(db, row)));
 }
 
-export async function getCampaignById(db: D1Database, id: string): Promise<CampaignDTO | null> {
-  const row = await db
-    .prepare(`SELECT * FROM campaigns WHERE id = ? AND deleted_at IS NULL`)
-    .bind(id)
-    .first<CampaignRow>();
+export async function getCampaignById(
+  db: D1Database,
+  id: string,
+  userId?: string | null,
+): Promise<CampaignDTO | null> {
+  const row = userId
+    ? await db
+        .prepare(`SELECT * FROM campaigns WHERE id = ? AND deleted_at IS NULL AND user_id = ?`)
+        .bind(id, userId)
+        .first<CampaignRow>()
+    : await db
+        .prepare(`SELECT * FROM campaigns WHERE id = ? AND deleted_at IS NULL`)
+        .bind(id)
+        .first<CampaignRow>();
   if (!row) return null;
   return rowToCampaignDTO(db, row);
 }
 
-export async function createCampaign(db: D1Database, body: CreateCampaignBody): Promise<CampaignDTO> {
+export async function createCampaign(
+  db: D1Database,
+  body: CreateCampaignBody,
+  userId?: string | null,
+): Promise<CampaignDTO> {
   const brandName = body.brand_name?.trim();
   if (!brandName) throw new Error('brand_name 不能为空');
 
@@ -121,8 +143,8 @@ export async function createCampaign(db: D1Database, body: CreateCampaignBody): 
   await db.batch([
     db
       .prepare(
-        `INSERT INTO campaigns (id, brand_name, competitors, cron_schedule, models, is_active)
-         VALUES (?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO campaigns (id, brand_name, competitors, cron_schedule, models, is_active, user_id)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
       )
       .bind(
         id,
@@ -131,6 +153,7 @@ export async function createCampaign(db: D1Database, body: CreateCampaignBody): 
         cronSchedule,
         JSON.stringify(models),
         isActive,
+        userId ?? null,
       ),
     ...prompts.map((prompt) =>
       db
@@ -139,7 +162,7 @@ export async function createCampaign(db: D1Database, body: CreateCampaignBody): 
     ),
   ]);
 
-  const created = await getCampaignById(db, id);
+  const created = await getCampaignById(db, id, userId);
   if (!created) throw new Error('创建 Campaign 失败');
   return created;
 }
@@ -148,11 +171,17 @@ export async function updateCampaign(
   db: D1Database,
   id: string,
   body: UpdateCampaignBody,
+  userId?: string | null,
 ): Promise<CampaignDTO | null> {
-  const existing = await db
-    .prepare(`SELECT * FROM campaigns WHERE id = ? AND deleted_at IS NULL`)
-    .bind(id)
-    .first<CampaignRow>();
+  const existing = userId
+    ? await db
+        .prepare(`SELECT * FROM campaigns WHERE id = ? AND deleted_at IS NULL AND user_id = ?`)
+        .bind(id, userId)
+        .first<CampaignRow>()
+    : await db
+        .prepare(`SELECT * FROM campaigns WHERE id = ? AND deleted_at IS NULL`)
+        .bind(id)
+        .first<CampaignRow>();
   if (!existing) return null;
 
   const brandName = body.brand_name?.trim() || existing.brand_name;
@@ -186,18 +215,31 @@ export async function updateCampaign(
   }
 
   await db.batch(statements);
-  return getCampaignById(db, id);
+  return getCampaignById(db, id, userId);
 }
 
-export async function softDeleteCampaign(db: D1Database, id: string): Promise<boolean> {
-  const result = await db
-    .prepare(
-      `UPDATE campaigns
-       SET deleted_at = datetime('now'), is_active = 0, updated_at = datetime('now')
-       WHERE id = ? AND deleted_at IS NULL`,
-    )
-    .bind(id)
-    .run();
+export async function softDeleteCampaign(
+  db: D1Database,
+  id: string,
+  userId?: string | null,
+): Promise<boolean> {
+  const result = userId
+    ? await db
+        .prepare(
+          `UPDATE campaigns
+           SET deleted_at = datetime('now'), is_active = 0, updated_at = datetime('now')
+           WHERE id = ? AND deleted_at IS NULL AND user_id = ?`,
+        )
+        .bind(id, userId)
+        .run()
+    : await db
+        .prepare(
+          `UPDATE campaigns
+           SET deleted_at = datetime('now'), is_active = 0, updated_at = datetime('now')
+           WHERE id = ? AND deleted_at IS NULL`,
+        )
+        .bind(id)
+        .run();
   return (result.meta.changes ?? 0) > 0;
 }
 

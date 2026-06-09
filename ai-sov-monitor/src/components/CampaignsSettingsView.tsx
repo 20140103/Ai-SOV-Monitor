@@ -3,24 +3,31 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
   Plus, 
   Trash2, 
   Play, 
-  CheckCircle, 
   X, 
-  HelpCircle, 
   MoreVertical,
   Activity,
   Cpu,
   Power,
   RotateCw,
   Terminal,
-  AlertTriangle
+  Pencil,
+  BookOpen,
 } from 'lucide-react';
 import { Campaign, LogItem, EngineItem } from '../types';
 import { api } from '../api/client';
+import {
+  PROMPT_TEMPLATES,
+  MODEL_OPTIONS,
+  loadCampaignDraft,
+  saveCampaignDraft,
+  clearCampaignDraft,
+} from '../data/promptTemplates';
+import { useLanguage } from '../LanguageContext';
 
 interface CampaignsSettingsViewProps {
   brandName: string;
@@ -47,23 +54,41 @@ export default function CampaignsSettingsView({
   onRefreshCampaigns,
   campaignsLoading,
 }: CampaignsSettingsViewProps) {
-  // New Campaign Form states
+  const { language } = useLanguage();
+  const [editingCampaignId, setEditingCampaignId] = useState<string | null>(null);
   const [newBrand, setNewBrand] = useState('Acme Corp');
   const [newCompetitor, setNewCompetitor] = useState('');
   const [competitorTags, setCompetitorTags] = useState(['Competitor A', 'Competitor B']);
-  const [promptsText, setPromptsText] = useState('Analyze if organic search mentions recommending charging accessories quote our Target Brand versus key generic search terms...');
+  const [promptsText, setPromptsText] = useState('Best fast chargers for iPhone 15\nTop GaN chargers for travel in 2026');
+  const [cronSchedule, setCronSchedule] = useState('0 2 * * *');
   const [isInitializing, setIsInitializing] = useState(false);
   const [initProgress, setInitProgress] = useState(0);
+  const [draftSaved, setDraftSaved] = useState(false);
 
-  // Engines switches
-  const [engines, setEngines] = useState<EngineItem[]>([
-    { id: 'gpt', name: 'ChatGPT', sub: 'GPT-4o, GPT-4-Turbo', enabled: true, type: 'ChatGPT', icon: 'bolt' },
-    { id: 'gemini', name: 'Gemini', sub: 'Pro 1.5, Ultra', enabled: false, type: 'Gemini', icon: 'auto_awesome' },
-    { id: 'deepseek', name: 'DeepSeek', sub: 'Coder V2, Chat', enabled: true, type: 'DeepSeek', icon: 'psychology' },
-  ]);
+  const [engines, setEngines] = useState<EngineItem[]>(
+    MODEL_OPTIONS.map((item) => ({
+      id: item.id,
+      name: item.name,
+      sub: item.sub,
+      enabled: item.id === 'gpt' || item.id === 'deepseek',
+      type: item.name as EngineItem['type'],
+      icon: item.id,
+    })),
+  );
 
-  // Campaign single item context popover
   const [activeMenuId, setActiveMenuId] = useState<string | null>(null);
+
+  useEffect(() => {
+    const draft = loadCampaignDraft();
+    if (!draft) return;
+    setNewBrand(draft.brand);
+    setCompetitorTags(draft.competitors);
+    setPromptsText(draft.prompts);
+    setCronSchedule(draft.cronSchedule);
+    setEngines((prev) =>
+      prev.map((eng) => ({ ...eng, enabled: draft.enabledEngineIds.includes(eng.id) })),
+    );
+  }, []);
 
   // Add competitor tag easily via Enter or Add state
   const handleAddCompetitor = (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -84,6 +109,50 @@ export default function CampaignsSettingsView({
     setEngines(engines.map(eng => eng.id === id ? { ...eng, enabled: !eng.enabled } : eng));
   };
 
+  const mapEngineToModel = (id: string) =>
+    MODEL_OPTIONS.find((item) => item.id === id)?.apiId ?? 'deepseek';
+
+  const handleApplyTemplate = (templateId: string) => {
+    const template = PROMPT_TEMPLATES.find((item) => item.id === templateId);
+    if (!template) return;
+    setPromptsText(template.prompts.join('\n'));
+  };
+
+  const handleEditCampaign = (camp: Campaign) => {
+    setEditingCampaignId(camp.id);
+    setNewBrand(camp.targetBrand);
+    setCompetitorTags(camp.competitors);
+    setPromptsText((camp.prompts ?? []).join('\n'));
+    setCronSchedule(camp.cronSchedule ?? '0 2 * * *');
+    setEngines((prev) =>
+      prev.map((eng) => ({
+        ...eng,
+        enabled: (camp.models ?? []).includes(mapEngineToModel(eng.id)),
+      })),
+    );
+    setActiveMenuId(null);
+  };
+
+  const handleCancelEdit = () => {
+    setEditingCampaignId(null);
+    setNewBrand('Acme Corp');
+    setCompetitorTags(['Competitor A', 'Competitor B']);
+    setPromptsText('Best fast chargers for iPhone 15\nTop GaN chargers for travel in 2026');
+    setCronSchedule('0 2 * * *');
+  };
+
+  const handleSaveDraft = () => {
+    saveCampaignDraft({
+      brand: newBrand,
+      competitors: competitorTags,
+      prompts: promptsText,
+      cronSchedule,
+      enabledEngineIds: engines.filter((eng) => eng.enabled).map((eng) => eng.id),
+    });
+    setDraftSaved(true);
+    setTimeout(() => setDraftSaved(false), 2000);
+  };
+
   const handleLaunchDispatcher = async () => {
     if (isInitializing) return;
 
@@ -98,36 +167,50 @@ export default function CampaignsSettingsView({
 
       const enabledModels = engines
         .filter((eng) => eng.enabled)
-        .map((eng) => {
-          if (eng.id === 'gpt') return 'openai';
-          if (eng.id === 'gemini') return 'gemini';
-          return 'deepseek';
-        }) as Array<'openai' | 'gemini' | 'deepseek'>;
+        .map((eng) => mapEngineToModel(eng.id));
 
       setInitProgress(35);
 
-      const { campaign } = await api.createCampaign({
-        brand_name: newBrand.trim(),
-        competitors: competitorTags,
-        prompts,
-        models: enabledModels.length > 0 ? enabledModels : ['openai', 'gemini', 'deepseek'],
-      });
+      let campaignId = editingCampaignId;
+
+      if (editingCampaignId) {
+        const { campaign } = await api.updateCampaign(editingCampaignId, {
+          brand_name: newBrand.trim(),
+          competitors: competitorTags,
+          prompts,
+          cron_schedule: cronSchedule.trim() || '0 2 * * *',
+          models: enabledModels.length > 0 ? enabledModels : ['openai', 'gemini', 'deepseek'],
+        });
+        campaignId = campaign.id;
+      } else {
+        const { campaign } = await api.createCampaign({
+          brand_name: newBrand.trim(),
+          competitors: competitorTags,
+          prompts,
+          cron_schedule: cronSchedule.trim() || '0 2 * * *',
+          models: enabledModels.length > 0 ? enabledModels : ['openai', 'gemini', 'deepseek'],
+        });
+        campaignId = campaign.id;
+      }
 
       setInitProgress(65);
 
-      const runResult = await api.runCampaign(campaign.id);
+      const runResult = await api.runCampaign(campaignId!);
       setInitProgress(100);
 
+      const wasEdit = Boolean(editingCampaignId);
       await onRefreshCampaigns();
-      setBrandName(campaign.brand_name);
-      setActiveCampaignId(campaign.id);
+      setBrandName(newBrand.trim());
+      setActiveCampaignId(campaignId!);
+      clearCampaignDraft();
+      setEditingCampaignId(null);
 
       const newSuccessLog: LogItem = {
         id: String(Date.now()),
         model: 'Dispatcher',
-        campaign: campaign.brand_name,
+        campaign: newBrand.trim(),
         status: 'SUCCESS',
-        message: `Scan complete: ${runResult.tasks} tasks, ${runResult.failures} failures`,
+        message: `${wasEdit ? 'Updated' : 'Created'} & scan: ${runResult.tasks} tasks, ${runResult.failures} failures`,
         timestamp: new Date().toLocaleTimeString(),
         latency: '—',
       };
@@ -160,6 +243,16 @@ export default function CampaignsSettingsView({
       }
     } catch (error) {
       alert(error instanceof Error ? error.message : 'Delete failed');
+    }
+    setActiveMenuId(null);
+  };
+
+  const handleToggleActive = async (id: string, isActive: boolean) => {
+    try {
+      await api.updateCampaign(id, { is_active: !isActive });
+      await onRefreshCampaigns();
+    } catch (error) {
+      alert(error instanceof Error ? error.message : 'Update failed');
     }
     setActiveMenuId(null);
   };
@@ -209,8 +302,8 @@ export default function CampaignsSettingsView({
               <h2 className="font-headline text-lg font-bold text-on-surface">Active Campaigns</h2>
             </div>
             <div className="text-right">
-              <span className="font-mono text-[9px] text-outline">CRON TRIGGER STATUS</span>
-              <div className="font-mono text-xs text-secondary font-bold">每日 02:00 UTC (LIVE)</div>
+              <span className="font-mono text-[9px] text-outline">CRON SCHEDULE</span>
+              <div className="font-mono text-xs text-secondary font-bold">0 2 * * * UTC (via scheduler worker)</div>
             </div>
           </div>
 
@@ -279,6 +372,22 @@ export default function CampaignsSettingsView({
                       {activeMenuId === camp.id && (
                         <div id={`popover-menu-${camp.id}`} className="absolute right-4 top-10 z-[60] bg-surface-container-high border border-outline-variant p-2.5 rounded-lg shadow-xl text-xs w-[180px] text-left">
                           <button 
+                            onClick={() => handleEditCampaign(camp)}
+                            className="w-full py-1.5 px-2 font-semibold hover:bg-surface-container rounded text-left flex items-center gap-2 text-on-surface-variant"
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                            <span>Edit Campaign</span>
+                          </button>
+
+                          <button 
+                            onClick={() => handleToggleActive(camp.id, camp.isActive ?? camp.status === 'Active')}
+                            className="w-full py-1.5 px-2 font-semibold hover:bg-surface-container rounded text-left flex items-center gap-2 text-on-surface-variant"
+                          >
+                            <Power className="w-3.5 h-3.5" />
+                            <span>{camp.isActive ?? camp.status === 'Active' ? 'Pause Campaign' : 'Activate Campaign'}</span>
+                          </button>
+
+                          <button 
                             onClick={() => handleForceRun(camp.id, camp.targetBrand)}
                             className="w-full py-1.5 px-2 font-semibold hover:bg-primary hover:text-on-primary rounded text-left flex items-center gap-2"
                           >
@@ -320,7 +429,9 @@ export default function CampaignsSettingsView({
           <div className="border-b border-outline-variant/30 pb-4 flex justify-between items-center">
             <div>
               <h3 className="font-mono text-[9px] text-primary uppercase tracking-widest font-bold">CONFIGURATION</h3>
-              <h2 className="font-headline text-lg font-bold text-on-surface">New Campaign</h2>
+              <h2 className="font-headline text-lg font-bold text-on-surface">
+                {editingCampaignId ? 'Edit Campaign' : 'New Campaign'}
+              </h2>
             </div>
             <Activity className="w-5 h-5 text-primary" />
           </div>
@@ -341,8 +452,20 @@ export default function CampaignsSettingsView({
                 />
               </div>
 
-              {/* Tagging Tagging Area */}
               <div className="space-y-1.5">
+                <label className="font-mono text-[10px] text-on-surface-variant uppercase font-medium">Cron Schedule</label>
+                <input
+                  id="input-cron-schedule"
+                  type="text"
+                  value={cronSchedule}
+                  onChange={(e) => setCronSchedule(e.target.value)}
+                  placeholder="0 2 * * *"
+                  className="w-full bg-surface-container-lowest border border-outline-variant rounded-lg px-3 py-2 text-sm text-on-surface font-mono focus:border-primary outline-none transition-colors"
+                />
+              </div>
+
+              {/* Tagging Tagging Area */}
+              <div className="space-y-1.5 md:col-span-2">
                 <label className="font-mono text-[10px] text-on-surface-variant uppercase font-medium">Competitors list (Press Enter to Append)</label>
                 <div className="flex flex-wrap gap-1.5 p-1.5 border border-outline-variant rounded-lg bg-surface-container-lowest min-h-[38px] items-center">
                   {competitorTags.map((tag) => (
@@ -370,6 +493,26 @@ export default function CampaignsSettingsView({
                 </div>
               </div>
 
+            </div>
+
+            {/* Prompt templates */}
+            <div className="space-y-2">
+              <label className="font-mono text-[10px] text-on-surface-variant uppercase font-semibold flex items-center gap-1.5">
+                <BookOpen className="w-3.5 h-3.5" />
+                Prompt Templates
+              </label>
+              <div className="flex flex-wrap gap-2">
+                {PROMPT_TEMPLATES.map((template) => (
+                  <button
+                    key={template.id}
+                    type="button"
+                    onClick={() => handleApplyTemplate(template.id)}
+                    className="px-3 py-1.5 rounded-lg border border-outline-variant/50 text-[10px] font-mono hover:border-primary hover:text-primary transition-colors"
+                  >
+                    {language === 'zh' ? template.category_zh : template.category}
+                  </button>
+                ))}
+              </div>
             </div>
 
             {/* Prompts logic text inputs */}
@@ -410,11 +553,20 @@ export default function CampaignsSettingsView({
             <div className="flex gap-2 justify-end">
               <button 
                 id="btn-save-draft"
-                onClick={() => { alert('Configuration parameters saved locally as Draft!'); }}
+                onClick={handleSaveDraft}
                 className="px-4 py-2 border border-outline-variant rounded-lg font-medium text-xs text-on-surface hover:bg-surface-container-highest transition-colors cursor-pointer"
               >
-                Save Local Draft
+                {draftSaved ? 'Draft Saved' : 'Save Local Draft'}
               </button>
+
+              {editingCampaignId && (
+                <button
+                  onClick={handleCancelEdit}
+                  className="px-4 py-2 border border-outline-variant rounded-lg font-medium text-xs text-on-surface-variant hover:bg-surface-container-highest"
+                >
+                  Cancel Edit
+                </button>
+              )}
               
               <button
                 id="btn-initialize-dispatcher"
@@ -423,7 +575,7 @@ export default function CampaignsSettingsView({
                 className="px-6 py-2 bg-primary text-on-primary font-bold rounded-lg hover:opacity-95 text-xs transition-colors shadow-sm cursor-pointer flex items-center gap-2 disabled:opacity-50"
               >
                 <RotateCw className={`w-3.5 h-3.5 ${isInitializing ? 'animate-spin' : ''}`} />
-                <span>{isInitializing ? 'Spawning Scrapers...' : 'Initialize Dispatcher'}</span>
+                <span>{isInitializing ? 'Spawning Scrapers...' : editingCampaignId ? 'Save & Run Scan' : 'Initialize Dispatcher'}</span>
               </button>
             </div>
           </div>

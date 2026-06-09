@@ -27,8 +27,44 @@ GEMINI_API_KEY=
 # 未配置时：deepseek 模型跳过
 DEEPSEEK_API_KEY=
 
+# Perplexity API Key
+# 用途：perplexity 模型扫描（Sonar 联网搜索）
+# 获取：https://www.perplexity.ai/settings/api
+# 未配置时：perplexity 模型跳过
+PERPLEXITY_API_KEY=
+
 # API Bearer Token（可选）
-# 用途：保护 /api 接口；请求需携带 Header: Authorization: Bearer <token>
-# 留空：关闭鉴权（本地开发推荐留空）
+# 用途：服务级访问（Scheduler / 脚本）；与用户 JWT 二选一或并存
+# 留空：仅 JWT 用户鉴权（若配置了 JWT_SECRET）
 # 生产环境：建议设置，wrangler secret put API_TOKEN
 API_TOKEN=
+
+# JWT 签名密钥（SaaS 用户登录）
+# 用途：注册/登录签发 Token；请求需携带 Authorization: Bearer <jwt>
+# 本地开发：可留空（使用内置 dev fallback，勿用于生产）
+# 生产环境：必须设置强随机字符串，wrangler pages secret put JWT_SECRET
+JWT_SECRET=
+
+# =============================================================================
+# Cloudflare AI Gateway（可选）
+# 配置后所有 AI 请求经 Gateway 转发，支持 24h 缓存与可观测性
+# Dashboard: https://dash.cloudflare.com → AI → AI Gateway
+# =============================================================================
+
+# Cloudflare Account ID
+CF_ACCOUNT_ID=
+
+# AI Gateway ID（创建 Gateway 后获得）
+CF_AI_GATEWAY_ID=
+
+# 缓存 TTL（秒），默认 86400 = 24h
+CF_AIG_CACHE_TTL=86400
+
+# 启用联网搜索：OpenAI search-preview + Gemini google_search
+# 设为 1 或 true 启用
+ENABLE_WEB_SEARCH=
+
+# Slack Incoming Webhook（可选）
+# 扫描完成后若检测到 critical/warning 告警则推送
+# 获取：https://api.slack.com/messaging/webhooks
+SLACK_WEBHOOK_URL=

@@ -1,7 +1,7 @@
 export type Sentiment = 'Positive' | 'Neutral' | 'Negative';
 export type RunStatus = 'pending' | 'running' | 'done' | 'failed';
 export type ResultRunStatus = 'done' | 'failed' | 'cached';
-export type AiModel = 'openai' | 'gemini' | 'deepseek';
+export type AiModel = 'openai' | 'gemini' | 'deepseek' | 'perplexity';
 
 export interface CitationItem {
   domain: string;
@@ -16,6 +16,7 @@ export interface CampaignRow {
   models: string;
   is_active: number;
   deleted_at: string | null;
+  user_id: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -88,9 +89,16 @@ export interface Env {
   ASSETS?: Fetcher;
   ENVIRONMENT: string;
   API_TOKEN?: string;
+  JWT_SECRET?: string;
   OPENAI_API_KEY?: string;
   GEMINI_API_KEY?: string;
   DEEPSEEK_API_KEY?: string;
+  PERPLEXITY_API_KEY?: string;
+  CF_ACCOUNT_ID?: string;
+  CF_AI_GATEWAY_ID?: string;
+  CF_AIG_CACHE_TTL?: string;
+  ENABLE_WEB_SEARCH?: string;
+  SLACK_WEBHOOK_URL?: string;
 }
 
 export const DEFAULT_MODELS: AiModel[] = ['openai', 'gemini', 'deepseek'];

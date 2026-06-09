@@ -5,8 +5,9 @@ import {
   getLatestRunForCampaign,
   listActiveCampaignRows,
 } from '../db/campaigns';
-import { hasResultsForToday, insertSovResult } from '../db/results';
-import { queryModelWithRetry } from './ai';
+import { findRecentCachedResult, hasResultsForToday, insertSovResult } from '../db/results';
+import { hasModelKey, queryModelWithRetry } from './ai';
+import { notifySlackIfConfigured } from './alerts';
 import type { AiModel, Env } from '../types';
 import { DEFAULT_MODELS } from '../types';
 
@@ -19,6 +20,15 @@ function parseModels(raw: string): AiModel[] {
   }
 }
 
+function parseCompetitors(raw: string): string[] {
+  try {
+    const parsed = JSON.parse(raw) as string[];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
 async function executeScanTask(
   env: Env,
   campaignId: string,
@@ -26,8 +36,26 @@ async function executeScanTask(
   promptText: string,
   model: AiModel,
   runId: string,
+  skipCache: boolean,
 ): Promise<void> {
-  const { text, status } = await queryModelWithRetry(model, promptText, env);
+  if (!skipCache) {
+    const cached = await findRecentCachedResult(env.DB, campaignId, model, promptText);
+    if (cached?.raw_response) {
+      await insertSovResult(env, {
+        campaignId,
+        modelName: model,
+        promptText,
+        brandName,
+        rawResponse: cached.raw_response,
+        runId,
+        runStatus: 'cached',
+        sentiment: cached.sentiment,
+      });
+      return;
+    }
+  }
+
+  const { text, status } = await queryModelWithRetry(model, promptText, env, skipCache);
   await insertSovResult(env, {
     campaignId,
     modelName: model,
@@ -42,6 +70,7 @@ async function executeScanTask(
 export async function runCampaignScan(
   env: Env,
   campaignId: string,
+  skipCache = false,
 ): Promise<{ runId: string; tasks: number; failures: number }> {
   const bundle = await getCampaignWithPromptRows(env.DB, campaignId);
   if (!bundle) {
@@ -53,7 +82,11 @@ export async function runCampaignScan(
     throw new Error('Campaign 没有可用的 Prompt');
   }
 
-  const models = parseModels(campaign.models);
+  const models = parseModels(campaign.models).filter((model) => hasModelKey(env, model));
+  if (models.length === 0) {
+    throw new Error('没有配置任何可用模型的 API Key');
+  }
+
   const runId = await createCampaignRun(env.DB, campaignId);
 
   const tasks = prompts.flatMap((prompt) =>
@@ -62,12 +95,20 @@ export async function runCampaignScan(
 
   const results = await Promise.allSettled(
     tasks.map((task) =>
-      executeScanTask(env, campaignId, campaign.brand_name, task.prompt, task.model, runId),
+      executeScanTask(
+        env,
+        campaignId,
+        campaign.brand_name,
+        task.prompt,
+        task.model,
+        runId,
+        skipCache,
+      ),
     ),
   );
 
   const failures = results.filter((result) => result.status === 'rejected').length;
-  const status = failures === tasks.length ? 'failed' : failures > 0 ? 'done' : 'done';
+  const status = failures === tasks.length ? 'failed' : 'done';
 
   await finishCampaignRun(
     env.DB,
@@ -75,6 +116,9 @@ export async function runCampaignScan(
     status,
     failures > 0 ? `${failures}/${tasks.length} tasks failed` : undefined,
   );
+
+  const competitors = parseCompetitors(campaign.competitors);
+  await notifySlackIfConfigured(env, campaignId, campaign.brand_name, competitors);
 
   return { runId, tasks: tasks.length, failures };
 }
@@ -90,7 +134,7 @@ export async function runAllActiveCampaigns(env: Env, skipIfTodayExists = false)
     }
 
     try {
-      await runCampaignScan(env, campaign.id);
+      await runCampaignScan(env, campaign.id, false);
       executed += 1;
     } catch (error) {
       console.error(`Campaign ${campaign.id} scan failed:`, error);

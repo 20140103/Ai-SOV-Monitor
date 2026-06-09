@@ -10,6 +10,7 @@ export enum TabType {
   Keywords = 'keywords',
   Alerts = 'alerts',
   Settings = 'settings',
+  Profile = 'profile',
 }
 
 export interface MetricCard {
@@ -29,6 +30,10 @@ export interface Campaign {
   nodesCount: number;
   promptsCount: number;
   lastRun: string;
+  prompts?: string[];
+  isActive?: boolean;
+  cronSchedule?: string;
+  models?: Array<'openai' | 'gemini' | 'deepseek' | 'perplexity'>;
 }
 
 export interface LogItem {
@@ -46,7 +51,7 @@ export interface EngineItem {
   name: string;
   sub: string;
   enabled: boolean;
-  type: 'ChatGPT' | 'Gemini' | 'DeepSeek';
+  type: 'ChatGPT' | 'Gemini' | 'DeepSeek' | 'Perplexity';
   icon: string;
 }
 

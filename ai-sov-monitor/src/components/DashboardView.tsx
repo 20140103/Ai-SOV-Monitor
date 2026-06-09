@@ -17,11 +17,29 @@ import {
 } from 'lucide-react';
 import { MetricCard } from '../types';
 import { api, CitationPoint, CompetitorPoint, SovTrendPoint } from '../api/client';
+import { computeDashboardKpis } from '../api/mappers';
+
+const DAY_OPTIONS = [
+  { label: 'Last 7 Days', value: 7 },
+  { label: 'Last 30 Days', value: 30 },
+  { label: 'Last 90 Days', value: 90 },
+];
+
+const MODEL_OPTIONS = [
+  { label: 'All Models', value: '' },
+  { label: 'ChatGPT', value: 'openai' },
+  { label: 'Gemini', value: 'gemini' },
+  { label: 'DeepSeek', value: 'deepseek' },
+  { label: 'Perplexity', value: 'perplexity' },
+];
+
+type ChartKey = 'openai' | 'gemini' | 'deepseek' | 'perplexity';
 
 interface DashboardViewProps {
   brandName: string;
   setBrandName: (name: string) => void;
   campaignId: string | null;
+  searchTerm?: string;
   onNavigateToEngines: () => void;
 }
 
@@ -29,13 +47,25 @@ export default function DashboardView({
   brandName, 
   setBrandName,
   campaignId,
+  searchTerm = '',
   onNavigateToEngines
 }: DashboardViewProps) {
-  const [selectedRange, setSelectedRange] = useState('Last 30 Days');
+  const [selectedDays, setSelectedDays] = useState(30);
+  const [selectedModel, setSelectedModel] = useState('');
   const [sovTrend, setSovTrend] = useState<SovTrendPoint[]>([]);
   const [competitorData, setCompetitorData] = useState<CompetitorPoint[]>([]);
   const [citationData, setCitationData] = useState<CitationPoint[]>([]);
   const [dashboardLoading, setDashboardLoading] = useState(false);
+  const [kpiData, setKpiData] = useState({
+    totalMentions: 0,
+    totalQueries: 0,
+    mentionRate: 0,
+    avgRank: '—',
+    sentimentScore: 0,
+    citationCoverage: 0,
+  });
+  
+  const selectedRange = DAY_OPTIONS.find((item) => item.value === selectedDays)?.label ?? 'Last 30 Days';
   
   // Hover control states for precision chart tracking
   const [chartHoverIndex, setChartHoverIndex] = useState<number | null>(null);
@@ -56,15 +86,17 @@ export default function DashboardView({
     setDashboardLoading(true);
 
     Promise.all([
-      api.getSovTrend(campaignId, 30),
-      api.getCompetitors(campaignId, 30),
-      api.getCitations(campaignId, 30, 10),
+      api.getSovTrend(campaignId, selectedDays, selectedModel || undefined),
+      api.getCompetitors(campaignId, selectedDays, selectedModel || undefined),
+      api.getCitations(campaignId, selectedDays, 10),
+      api.getResults(campaignId, { size: 500, model: selectedModel || undefined }),
     ])
-      .then(([sovRes, competitorRes, citationRes]) => {
+      .then(([sovRes, competitorRes, citationRes, resultsRes]) => {
         if (cancelled) return;
         setSovTrend(sovRes.trend);
         setCompetitorData(competitorRes.brands);
         setCitationData(citationRes.citations);
+        setKpiData(computeDashboardKpis(resultsRes.items));
 
         const totalMentions = competitorRes.brands.reduce((sum, item) => sum + item.mention_count, 0);
         if (totalMentions > 0) {
@@ -85,59 +117,72 @@ export default function DashboardView({
     return () => {
       cancelled = true;
     };
-  }, [campaignId]);
+  }, [campaignId, selectedDays, selectedModel]);
 
   const kpis: MetricCard[] = [
-    { id: '1', title: 'Total Mentions', value: '142.5k', change: '+12.4%', trend: 'up', progress: 75 },
-    { id: '2', title: 'Avg. Rank', value: '#2.4', change: '-0.3', trend: 'up', progress: 85 }, // lower rank is better
-    { id: '3', title: 'Sentiment Score', value: '82%', change: 'Positive', trend: 'neutral', progress: 80 },
-    { id: '4', title: 'Citation Coverage', value: '64.1%', change: 'Global', trend: 'up', progress: 64 },
+    {
+      id: '1',
+      title: 'Total Mentions',
+      value: kpiData.totalQueries > 0 ? String(kpiData.totalMentions) : '—',
+      change: kpiData.totalQueries > 0 ? `${kpiData.mentionRate}% rate` : 'No data',
+      trend: kpiData.mentionRate >= 50 ? 'up' : 'neutral',
+      progress: kpiData.mentionRate,
+    },
+    {
+      id: '2',
+      title: 'Avg. Rank',
+      value: kpiData.avgRank,
+      change: kpiData.totalMentions > 0 ? 'Lower is better' : 'No data',
+      trend: 'up',
+      progress: kpiData.totalMentions > 0 ? 75 : 0,
+    },
+    {
+      id: '3',
+      title: 'Sentiment Score',
+      value: kpiData.totalQueries > 0 ? `${kpiData.sentimentScore}` : '—',
+      change: kpiData.sentimentScore >= 70 ? 'Positive' : 'Neutral',
+      trend: 'neutral',
+      progress: kpiData.sentimentScore,
+    },
+    {
+      id: '4',
+      title: 'Citation Coverage',
+      value: kpiData.totalQueries > 0 ? `${kpiData.citationCoverage}%` : '—',
+      change: kpiData.totalQueries > 0 ? 'With citations' : 'No data',
+      trend: kpiData.citationCoverage >= 40 ? 'up' : 'neutral',
+      progress: kpiData.citationCoverage,
+    },
   ];
 
   // Build chart points from API trend data, fallback to mock when empty
   const chartPoints = useMemo(() => {
-    if (sovTrend.length === 0) {
-      return [
-        { day: 'Day 3', chatgpt: 40, gemini: 25, perplexity: 15 },
-        { day: 'Day 6', chatgpt: 48, gemini: 20, perplexity: 18 },
-        { day: 'Day 9', chatgpt: 35, gemini: 30, perplexity: 12 },
-        { day: 'Day 12', chatgpt: 50, gemini: 28, perplexity: 22 },
-        { day: 'Day 15', chatgpt: 45, gemini: 38, perplexity: 14 },
-        { day: 'Day 18', chatgpt: 68, gemini: 15, perplexity: 21 },
-        { day: 'Day 21', chatgpt: 32, gemini: 42, perplexity: 10 },
-        { day: 'Day 24', chatgpt: 75, gemini: 28, perplexity: 19 },
-        { day: 'Day 27', chatgpt: 40, gemini: 55, perplexity: 12 },
-        { day: 'Day 30', chatgpt: 85, gemini: 18, perplexity: 26 },
-      ];
-    }
+    if (sovTrend.length === 0) return [];
 
-    const byDate = new Map<string, { chatgpt: number; gemini: number; deepseek: number }>();
+    const byDate = new Map<string, Record<ChartKey, number>>();
     for (const point of sovTrend) {
-      const current = byDate.get(point.date) ?? { chatgpt: 0, gemini: 0, deepseek: 0 };
-      if (point.model_name === 'openai') current.chatgpt = point.mention_rate;
-      if (point.model_name === 'gemini') current.gemini = point.mention_rate;
-      if (point.model_name === 'deepseek') current.deepseek = point.mention_rate;
+      const model = point.model_name as ChartKey;
+      if (!['openai', 'gemini', 'deepseek', 'perplexity'].includes(model)) continue;
+      const current = byDate.get(point.date) ?? { openai: 0, gemini: 0, deepseek: 0, perplexity: 0 };
+      current[model] = point.mention_rate;
       byDate.set(point.date, current);
     }
 
     return [...byDate.entries()].map(([date, values]) => ({
       day: date.slice(5),
-      chatgpt: values.chatgpt,
-      gemini: values.gemini,
-      perplexity: values.deepseek,
+      ...values,
     }));
   }, [sovTrend]);
 
-  // Compute standard SVG lines matching exact box proportions (1000px width x 200px height)
-  const getSvgPath = (key: 'chatgpt' | 'gemini' | 'perplexity') => {
-    const pointsStr = chartPoints.map((pt, i) => {
-      const x = i * (1000 / (chartPoints.length - 1));
-      // Inverse pct to correspond to grid (0% is at y=180, 100% is at y=20)
-      const y = 180 - (pt[key] / 100) * 160;
-      return `${i === 0 ? 'M' : 'L'} ${x} ${y}`;
-    }).join(' ');
-
-    return pointsStr;
+  const getSvgPath = (key: ChartKey) => {
+    if (chartPoints.length === 0) return '';
+    const divisor = Math.max(chartPoints.length - 1, 1);
+    return chartPoints
+      .map((pt, i) => {
+        const x = i * (1000 / divisor);
+        const y = 180 - (pt[key] / 100) * 160;
+        return `${i === 0 ? 'M' : 'L'} ${x} ${y}`;
+      })
+      .join(' ');
   };
 
   const handleExport = () => {
@@ -156,6 +201,12 @@ export default function DashboardView({
     URL.revokeObjectURL(url);
     setIsExporting(false);
   };
+
+  const filteredCitations = useMemo(() => {
+    const term = searchTerm.trim().toLowerCase();
+    if (!term) return citationData;
+    return citationData.filter((item) => item.domain.toLowerCase().includes(term));
+  }, [citationData, searchTerm]);
 
   const competitorEntries = useMemo(() => {
     if (competitorData.length > 0) {
@@ -192,8 +243,32 @@ export default function DashboardView({
         </div>
 
         {/* Action controllers */}
-        <div className="flex gap-2 shrink-0">
-          <div className="relative">
+        <div className="flex gap-2 shrink-0 flex-wrap">
+          <select
+            value={selectedDays}
+            onChange={(e) => setSelectedDays(Number(e.target.value))}
+            className="flex items-center gap-2 px-3 py-2 rounded-lg border border-outline-variant text-on-surface text-xs font-medium bg-surface-container-low"
+          >
+            {DAY_OPTIONS.map((item) => (
+              <option key={item.value} value={item.value}>
+                {item.label}
+              </option>
+            ))}
+          </select>
+
+          <select
+            value={selectedModel}
+            onChange={(e) => setSelectedModel(e.target.value)}
+            className="flex items-center gap-2 px-3 py-2 rounded-lg border border-outline-variant text-on-surface text-xs font-medium bg-surface-container-low"
+          >
+            {MODEL_OPTIONS.map((item) => (
+              <option key={item.value || 'all'} value={item.value}>
+                {item.label}
+              </option>
+            ))}
+          </select>
+
+          <div className="relative hidden sm:block">
             <button 
               id="btn-date-range"
               className="flex items-center gap-2 px-3 py-2 rounded-lg border border-outline-variant text-on-surface text-xs font-medium hover:bg-surface-container-high transition-colors cursor-pointer"
@@ -276,7 +351,7 @@ export default function DashboardView({
       <section id="interactive-charts-block" className="glass-card p-5 lg:p-6 rounded-xl">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8">
           <div>
-            <h3 className="font-headline text-lg font-bold text-on-surface">30-Day SOV Trend</h3>
+            <h3 className="font-headline text-lg font-bold text-on-surface">{selectedDays}-Day SOV Trend</h3>
             <p className="text-xs text-on-surface-variant leading-relaxed mt-0.5">Comparative visibility percentages across major LLMs</p>
           </div>
 
@@ -292,12 +367,20 @@ export default function DashboardView({
             </div>
             <div className="flex items-center gap-1.5">
               <span className="w-2.5 h-2.5 rounded-full bg-tertiary glow-purple"></span>
+              <span className="font-mono text-[10px] text-on-surface-variant">DeepSeek</span>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <span className="w-2.5 h-2.5 rounded-full bg-[#20b2aa]"></span>
               <span className="font-mono text-[10px] text-on-surface-variant">Perplexity</span>
             </div>
           </div>
         </div>
 
-        {/* SVG visual coordinates container */}
+        {chartPoints.length === 0 ? (
+          <div className="h-64 flex items-center justify-center text-sm text-on-surface-variant">
+            No SOV trend data yet. Run a campaign scan to populate the chart.
+          </div>
+        ) : (
         <div 
           id="svg-chart-interactive-stage"
           className="relative h-64 w-full"
@@ -314,39 +397,17 @@ export default function DashboardView({
             ))}
           </div>
 
-          {/* Graph Core vectors path */}
           <svg className="w-full h-full overflow-visible relative z-10" viewBox="0 0 1000 200" preserveAspectRatio="none">
-            {/* ChatGPT Line SVG */}
-            <path 
-              d={getSvgPath('chatgpt')} 
-              fill="none" 
-              stroke="var(--color-primary)" 
-              strokeWidth="2.5" 
-              className="drop-shadow-[0_0_8px_rgba(177,197,255,0.3)] transition-all duration-500" 
-            />
-            {/* Gemini Line SVG */}
-            <path 
-              d={getSvgPath('gemini')} 
-              fill="none" 
-              stroke="var(--color-secondary)" 
-              strokeWidth="2.5" 
-              className="drop-shadow-[0_0_8px_rgba(255,183,135,0.3)] transition-all duration-500" 
-            />
-            {/* Perplexity Line SVG */}
-            <path 
-              d={getSvgPath('perplexity')} 
-              fill="none" 
-              stroke="var(--color-tertiary)" 
-              strokeWidth="2.5" 
-              className="drop-shadow-[0_0_8px_rgba(221,183,255,0.3)] transition-all duration-500" 
-            />
+            <path d={getSvgPath('openai')} fill="none" stroke="var(--color-primary)" strokeWidth="2.5" />
+            <path d={getSvgPath('gemini')} fill="none" stroke="var(--color-secondary)" strokeWidth="2.5" />
+            <path d={getSvgPath('deepseek')} fill="none" stroke="var(--color-tertiary)" strokeWidth="2.5" />
+            <path d={getSvgPath('perplexity')} fill="none" stroke="#20b2aa" strokeWidth="2.5" />
 
-            {/* Vertical hover crosshair node */}
-            {chartHoverIndex !== null && (
+            {chartHoverIndex !== null && chartPoints.length > 1 && (
               <line 
-                x1={chartHoverIndex * (1000 / (chartPoints.length - 1))} 
+                x1={chartHoverIndex * (1000 / Math.max(chartPoints.length - 1, 1))} 
                 y1="10" 
-                x2={chartHoverIndex * (1000 / (chartPoints.length - 1))} 
+                x2={chartHoverIndex * (1000 / Math.max(chartPoints.length - 1, 1))} 
                 y2="190" 
                 stroke="rgba(15, 23, 42, 0.15)" 
                 strokeDasharray="3,3" 
@@ -354,16 +415,12 @@ export default function DashboardView({
               />
             )}
 
-            {/* Render interact data scatter nodes */}
             {chartPoints.map((pt, i) => {
-              const x = i * (1000 / (chartPoints.length - 1));
-              const cyC = 180 - (pt.chatgpt / 100) * 160;
-              const cyG = 180 - (pt.gemini / 100) * 160;
-              const cyP = 180 - (pt.perplexity / 100) * 160;
+              const divisor = Math.max(chartPoints.length - 1, 1);
+              const x = i * (1000 / divisor);
 
               return (
                 <g key={i} className="cursor-pointer">
-                  {/* Invisible broad column for hover capture efficiency */}
                   <rect 
                     x={x - 20} 
                     y="0" 
@@ -375,9 +432,10 @@ export default function DashboardView({
 
                   {chartHoverIndex === i && (
                     <>
-                      <circle cx={x} cy={cyC} r="5" fill="var(--color-primary)" stroke="#ffffff" strokeWidth="2" />
-                      <circle cx={x} cy={cyG} r="5" fill="var(--color-secondary)" stroke="#ffffff" strokeWidth="2" />
-                      <circle cx={x} cy={cyP} r="5" fill="var(--color-tertiary)" stroke="#ffffff" strokeWidth="2" />
+                      <circle cx={x} cy={180 - (pt.openai / 100) * 160} r="5" fill="var(--color-primary)" stroke="#ffffff" strokeWidth="2" />
+                      <circle cx={x} cy={180 - (pt.gemini / 100) * 160} r="5" fill="var(--color-secondary)" stroke="#ffffff" strokeWidth="2" />
+                      <circle cx={x} cy={180 - (pt.deepseek / 100) * 160} r="5" fill="var(--color-tertiary)" stroke="#ffffff" strokeWidth="2" />
+                      <circle cx={x} cy={180 - (pt.perplexity / 100) * 160} r="5" fill="#20b2aa" stroke="#ffffff" strokeWidth="2" />
                     </>
                   )}
                 </g>
@@ -409,14 +467,18 @@ export default function DashboardView({
               </div>
               <div className="space-y-1">
                 <div className="flex justify-between items-center text-primary">
-                  <span>● ChatGPT-4o:</span>
-                  <span className="font-bold">{chartPoints[chartHoverIndex].chatgpt}%</span>
+                  <span>● ChatGPT:</span>
+                  <span className="font-bold">{chartPoints[chartHoverIndex].openai}%</span>
                 </div>
                 <div className="flex justify-between items-center text-secondary">
-                  <span>● Gemini 1.5:</span>
+                  <span>● Gemini:</span>
                   <span className="font-bold">{chartPoints[chartHoverIndex].gemini}%</span>
                 </div>
                 <div className="flex justify-between items-center text-tertiary">
+                  <span>● DeepSeek:</span>
+                  <span className="font-bold">{chartPoints[chartHoverIndex].deepseek}%</span>
+                </div>
+                <div className="flex justify-between items-center text-[#20b2aa]">
                   <span>● Perplexity:</span>
                   <span className="font-bold">{chartPoints[chartHoverIndex].perplexity}%</span>
                 </div>
@@ -424,6 +486,7 @@ export default function DashboardView({
             </div>
           )}
         </div>
+        )}
       </section>
 
       {/* Competitors & Citations Bottom Grid row */}
@@ -480,7 +543,7 @@ export default function DashboardView({
           </div>
 
           <div id="citations-list" className="space-y-2.5">
-            {(citationData.length > 0 ? citationData : [
+            {(filteredCitations.length > 0 ? filteredCitations : citationData.length > 0 ? [] : [
               { domain: 'theverge.com', count: 0, urls: [] },
             ]).slice(0, 4).map((media, index) => (
               <div 

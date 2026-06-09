@@ -1,3 +1,4 @@
+import { buildGatewayUrl, gatewayCacheHeaders } from '../services/gateway';
 import type { AiModel, CitationItem, Env, Sentiment, SovResultRow } from '../types';
 
 const URL_REGEX = /https?:\/\/[^\s)\]"'<>]+/gi;
@@ -77,11 +78,14 @@ export async function analyzeSentiment(
   const prompt = `Analyze sentiment toward brand "${brandName}" in this excerpt. Reply ONLY with JSON: {"sentiment":"Positive|Neutral|Negative","reason":"..."}\n\n${context}`;
 
   try {
-    const response = await fetch('https://api.openai.com/v1/chat/completions', {
+    const gatewayUrl = buildGatewayUrl(env, 'openai', '/chat/completions');
+    const url = gatewayUrl ?? 'https://api.openai.com/v1/chat/completions';
+    const response = await fetch(url, {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${env.OPENAI_API_KEY}`,
         'Content-Type': 'application/json',
+        ...gatewayCacheHeaders(env, false),
       },
       body: JSON.stringify({
         model: 'gpt-4o-mini',
@@ -105,6 +109,27 @@ export async function analyzeSentiment(
   }
 }
 
+export async function findRecentCachedResult(
+  db: D1Database,
+  campaignId: string,
+  modelName: string,
+  promptText: string,
+): Promise<{ raw_response: string; sentiment: Sentiment | null } | null> {
+  return db
+    .prepare(
+      `SELECT raw_response, sentiment FROM sov_results
+       WHERE campaign_id = ?
+         AND model_name = ?
+         AND prompt_text = ?
+         AND run_status IN ('done', 'cached')
+         AND timestamp >= datetime('now', '-1 day')
+       ORDER BY timestamp DESC
+       LIMIT 1`,
+    )
+    .bind(campaignId, modelName, promptText)
+    .first<{ raw_response: string; sentiment: Sentiment | null }>();
+}
+
 export async function insertSovResult(
   env: Env,
   input: {
@@ -114,7 +139,7 @@ export async function insertSovResult(
     brandName: string;
     rawResponse: string;
     runId: string;
-    runStatus: 'done' | 'failed';
+    runStatus: 'done' | 'failed' | 'cached';
     sentiment?: Sentiment | null;
   },
 ): Promise<void> {
@@ -176,7 +201,7 @@ export async function querySovTrend(
          ROUND(SUM(is_mentioned) * 100.0 / COUNT(*), 2) AS mention_rate
        FROM sov_results
        WHERE campaign_id = ?
-         AND run_status = 'done'
+         AND run_status IN ('done', 'cached')
          AND timestamp >= datetime('now', '-' || ? || ' days')
          ${modelFilter}
        GROUP BY substr(timestamp, 1, 10), model_name
@@ -208,7 +233,7 @@ export async function queryCompetitorComparison(
       `SELECT raw_response, is_mentioned
        FROM sov_results
        WHERE campaign_id = ?
-         AND run_status = 'done'
+         AND run_status IN ('done', 'cached')
          AND timestamp >= datetime('now', '-' || ? || ' days')
          ${modelFilter}`,
     )
@@ -244,7 +269,7 @@ export async function queryCitationLeaderboard(
     .prepare(
       `SELECT citations FROM sov_results
        WHERE campaign_id = ?
-         AND run_status = 'done'
+         AND run_status IN ('done', 'cached')
          AND citations IS NOT NULL
          AND timestamp >= datetime('now', '-' || ? || ' days')`,
     )
@@ -282,7 +307,7 @@ export async function queryPromptResults(
   campaignId: string,
   page: number,
   size: number,
-  filters: { model?: string; mentioned?: boolean; date?: string },
+  filters: { model?: string; mentioned?: boolean; date?: string; prompt?: string },
 ): Promise<{ items: SovResultRow[]; total: number }> {
   const where: string[] = ['campaign_id = ?'];
   const params: Array<string | number> = [campaignId];
@@ -298,6 +323,10 @@ export async function queryPromptResults(
   if (filters.date) {
     where.push("substr(timestamp, 1, 10) = ?");
     params.push(filters.date);
+  }
+  if (filters.prompt) {
+    where.push('prompt_text = ?');
+    params.push(filters.prompt);
   }
 
   const whereClause = where.join(' AND ');
@@ -334,4 +363,56 @@ export async function hasResultsForToday(db: D1Database, campaignId: string): Pr
     .bind(campaignId)
     .first<{ count: number }>();
   return (row?.count ?? 0) > 0;
+}
+
+function escapeCsvField(value: string | number | null | undefined): string {
+  const text = String(value ?? '');
+  if (text.includes(',') || text.includes('"') || text.includes('\n')) {
+    return `"${text.replace(/"/g, '""')}"`;
+  }
+  return text;
+}
+
+export async function exportResultsCsv(
+  db: D1Database,
+  campaignId: string,
+  days: number,
+): Promise<string> {
+  const result = await db
+    .prepare(
+      `SELECT timestamp, model_name, prompt_text, is_mentioned, mention_rank, sentiment, run_status, citations
+       FROM sov_results
+       WHERE campaign_id = ?
+         AND run_status IN ('done', 'cached', 'failed')
+         AND timestamp >= datetime('now', '-' || ? || ' days')
+       ORDER BY timestamp DESC`,
+    )
+    .bind(campaignId, days)
+    .all<{
+      timestamp: string;
+      model_name: string;
+      prompt_text: string;
+      is_mentioned: number;
+      mention_rank: number;
+      sentiment: string | null;
+      run_status: string;
+      citations: string | null;
+    }>();
+
+  const header =
+    'timestamp,model_name,prompt_text,is_mentioned,mention_rank,sentiment,run_status,citations';
+  const lines = (result.results ?? []).map((row) =>
+    [
+      escapeCsvField(row.timestamp),
+      escapeCsvField(row.model_name),
+      escapeCsvField(row.prompt_text),
+      row.is_mentioned,
+      row.mention_rank,
+      escapeCsvField(row.sentiment),
+      escapeCsvField(row.run_status),
+      escapeCsvField(row.citations),
+    ].join(','),
+  );
+
+  return [header, ...lines].join('\n');
 }

@@ -2,12 +2,19 @@
   "name": "ai-sov-monitor",
   "private": true,
   "scripts": {
+    "dev": "concurrently -n worker,web -c blue,green \"npm run dev:worker\" \"npm run dev:web\"",
     "dev:worker": "npm run dev --prefix worker",
     "dev:web": "npm run dev --prefix ai-sov-monitor",
     "db:migrate": "npm run db:migrate:local --prefix worker",
     "build:web": "VITE_API_BASE_URL=/api npm run build --prefix ai-sov-monitor",
     "build:pages-worker": "npm run build:pages-worker --prefix worker",
     "deploy": "npm run build:web && npm run build:pages-worker && npm run deploy:pages",
-    "deploy:pages": "npm run db:migrate:remote --prefix worker && wrangler pages deploy ai-sov-monitor/dist --project-name ai-sov-monitor --commit-dirty=true"
+    "deploy:pages": "npm run db:migrate:remote --prefix worker && wrangler pages deploy ai-sov-monitor/dist --project-name ai-sov-monitor --commit-dirty=true",
+    "deploy:scheduler": "npm run deploy:scheduler --prefix worker",
+    "clean": "bash scripts/clean-local.sh cache",
+    "clean:all": "bash scripts/clean-local.sh all"
+  },
+  "devDependencies": {
+    "concurrently": "^10.0.3"
   }
 }

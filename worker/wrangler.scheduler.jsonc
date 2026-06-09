@@ -1,0 +1,20 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "ai-sov-monitor-scheduler",
+  "main": "src/scheduler.ts",
+  "compatibility_date": "2025-06-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "triggers": {
+    "crons": ["0 2 * * *", "0 6 * * *"]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "ai-sov-monitor",
+      "database_id": "f5783c2f-bbb5-4d53-ba4e-71aaf2394dbe"
+    }
+  ],
+  "vars": {
+    "ENVIRONMENT": "production"
+  }
+}

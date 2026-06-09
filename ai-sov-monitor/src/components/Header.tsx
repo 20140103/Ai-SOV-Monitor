@@ -4,9 +4,10 @@
  */
 
 import React from 'react';
-import { Search, Radio, Bell, Settings, Menu, Globe } from 'lucide-react';
+import { Search, Radio, Bell, Settings, Menu, Globe, LogOut } from 'lucide-react';
 import { TabType } from '../types';
 import { useLanguage } from '../LanguageContext';
+import { useAuth } from '../auth/AuthContext';
 
 interface HeaderProps {
   activeTab: TabType;
@@ -15,6 +16,9 @@ interface HeaderProps {
   setSearchTerm: (term: string) => void;
   searchPlaceholder?: string;
   onMobileMenuToggle?: () => void;
+  onAlertsClick?: () => void;
+  onLogout?: () => void;
+  onProfileClick?: () => void;
 }
 
 export default function Header({
@@ -23,9 +27,13 @@ export default function Header({
   searchTerm,
   setSearchTerm,
   searchPlaceholder,
-  onMobileMenuToggle
+  onMobileMenuToggle,
+  onAlertsClick,
+  onLogout,
+  onProfileClick,
 }: HeaderProps) {
   const { language, setLanguage, t } = useLanguage();
+  const { user } = useAuth();
   
   // Custom navigation tabs linking our UI states naturally
   const topTabs = [
@@ -123,6 +131,7 @@ export default function Header({
           {/* Core Dispatcher Alerts */}
           <button 
             id="btn-notifications"
+            onClick={onAlertsClick}
             className="p-2 text-on-surface-variant hover:text-primary hover:bg-surface-container rounded-full transition-colors relative cursor-pointer group"
             title={t('header.notifications_title')}
           >
@@ -146,14 +155,31 @@ export default function Header({
 
           <div id="divider-navbar-actions" className="h-6 w-px bg-outline-variant mx-1 sm:mx-2"></div>
 
-          {/* User Profile avatar */}
-          <div id="user-profile-avatar" className="h-8 w-8 rounded-full overflow-hidden border border-outline-variant hover:border-primary transition-all cursor-pointer">
-            <img
-              alt="User Profile avatar"
-              src="https://lh3.googleusercontent.com/aida-public/AB6AXuAM4tq7RAgzW6jYwHZU8AO4lWcgaDtVl9WaRiUZqmj04E5yGXng5pkTbfmUWPeKyU0noIHp0ckKkQ7s1vcreaQTFdYnT-VCRUvhuLtV5X0AFHnMNn_5XfahaTxrq_2VSUJwJ9z6kgUA0u705Iw4-ca2P9-ya9xnZssxFyA3jYkiLq07Np0N_mqHm54NDAP7ZPGHaAd5oLGJ4vTHpvsGyZZ9dBNdTJWZH4TvN0AdPiSkiD_J1QaI5h54f4GqkkkCmm6ut93iSzaZltQ"
-              className="w-full h-full object-cover"
-              referrerPolicy="no-referrer"
-            />
+          <div className="flex items-center gap-2">
+            <button
+              onClick={onProfileClick}
+              className="hidden md:flex flex-col items-end max-w-[140px] hover:opacity-80 transition-opacity text-right"
+              title={t('profile.title')}
+            >
+              <span className="text-[11px] font-semibold text-on-surface truncate w-full">
+                {user?.name || user?.email?.split('@')[0]}
+              </span>
+              <span className="text-[9px] text-outline truncate w-full">{user?.email}</span>
+            </button>
+            <button
+              onClick={onProfileClick}
+              className="md:hidden w-8 h-8 rounded-full bg-primary text-on-primary text-xs font-bold flex items-center justify-center shrink-0"
+              title={t('profile.title')}
+            >
+              {(user?.name || user?.email || '?').charAt(0).toUpperCase()}
+            </button>
+            <button
+              onClick={onLogout}
+              className="p-2 text-on-surface-variant hover:text-error hover:bg-surface-container rounded-full transition-colors"
+              title={t('auth.logout')}
+            >
+              <LogOut className="w-4 h-4" />
+            </button>
           </div>
         </div>
       </div>
