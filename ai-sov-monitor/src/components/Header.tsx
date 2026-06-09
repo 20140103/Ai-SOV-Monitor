@@ -5,9 +5,10 @@
 
 import React from 'react';
 import { Search, Radio, Bell, Settings, Menu, Globe, LogOut } from 'lucide-react';
-import { TabType } from '../types';
+import { TabType, Campaign } from '../types';
 import { useLanguage } from '../LanguageContext';
 import { useAuth } from '../auth/AuthContext';
+import CampaignSwitcher from './CampaignSwitcher';
 
 interface HeaderProps {
   activeTab: TabType;
@@ -19,6 +20,12 @@ interface HeaderProps {
   onAlertsClick?: () => void;
   onLogout?: () => void;
   onProfileClick?: () => void;
+  campaigns?: Campaign[];
+  activeCampaignId?: string | null;
+  campaignsLoading?: boolean;
+  onSelectCampaign?: (id: string) => void;
+  onManageCampaigns?: () => void;
+  onCreateCampaign?: () => void;
 }
 
 export default function Header({
@@ -31,6 +38,12 @@ export default function Header({
   onAlertsClick,
   onLogout,
   onProfileClick,
+  campaigns = [],
+  activeCampaignId = null,
+  campaignsLoading = false,
+  onSelectCampaign,
+  onManageCampaigns,
+  onCreateCampaign,
 }: HeaderProps) {
   const { language, setLanguage, t } = useLanguage();
   const { user } = useAuth();
@@ -83,6 +96,17 @@ export default function Header({
             );
           })}
         </div>
+
+        {onSelectCampaign && onManageCampaigns && onCreateCampaign && (
+          <CampaignSwitcher
+            campaigns={campaigns}
+            activeCampaignId={activeCampaignId}
+            loading={campaignsLoading}
+            onSelect={onSelectCampaign}
+            onManage={onManageCampaigns}
+            onCreate={onCreateCampaign}
+          />
+        )}
       </div>
 
       {/* Center Search & Right Telemetry */}

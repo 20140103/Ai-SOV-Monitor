@@ -10,28 +10,13 @@ import {
   MoreHorizontal, 
   TrendingUp, 
   TrendingDown, 
-  ExternalLink,
   ChevronRight,
-  Sparkles,
-  Info
+  FolderOpen,
 } from 'lucide-react';
 import { MetricCard } from '../types';
 import { api, CitationPoint, CompetitorPoint, SovTrendPoint } from '../api/client';
 import { computeDashboardKpis } from '../api/mappers';
-
-const DAY_OPTIONS = [
-  { label: 'Last 7 Days', value: 7 },
-  { label: 'Last 30 Days', value: 30 },
-  { label: 'Last 90 Days', value: 90 },
-];
-
-const MODEL_OPTIONS = [
-  { label: 'All Models', value: '' },
-  { label: 'ChatGPT', value: 'openai' },
-  { label: 'Gemini', value: 'gemini' },
-  { label: 'DeepSeek', value: 'deepseek' },
-  { label: 'Perplexity', value: 'perplexity' },
-];
+import { useLanguage } from '../LanguageContext';
 
 type ChartKey = 'openai' | 'gemini' | 'deepseek' | 'perplexity';
 
@@ -39,17 +24,22 @@ interface DashboardViewProps {
   brandName: string;
   setBrandName: (name: string) => void;
   campaignId: string | null;
+  campaignsLoading?: boolean;
   searchTerm?: string;
   onNavigateToEngines: () => void;
+  onManageCampaigns?: () => void;
 }
 
 export default function DashboardView({ 
   brandName, 
   setBrandName,
   campaignId,
+  campaignsLoading = false,
   searchTerm = '',
-  onNavigateToEngines
+  onNavigateToEngines,
+  onManageCampaigns,
 }: DashboardViewProps) {
+  const { t } = useLanguage();
   const [selectedDays, setSelectedDays] = useState(30);
   const [selectedModel, setSelectedModel] = useState('');
   const [sovTrend, setSovTrend] = useState<SovTrendPoint[]>([]);
@@ -65,13 +55,32 @@ export default function DashboardView({
     citationCoverage: 0,
   });
   
-  const selectedRange = DAY_OPTIONS.find((item) => item.value === selectedDays)?.label ?? 'Last 30 Days';
+  const dayOptions = useMemo(
+    () => [
+      { label: t('dashboard.days_7'), value: 7 },
+      { label: t('dashboard.days_30'), value: 30 },
+      { label: t('dashboard.days_90'), value: 90 },
+    ],
+    [t],
+  );
+
+  const modelOptions = useMemo(
+    () => [
+      { label: t('dashboard.all_models'), value: '' },
+      { label: 'ChatGPT', value: 'openai' },
+      { label: 'Gemini', value: 'gemini' },
+      { label: 'DeepSeek', value: 'deepseek' },
+      { label: 'Perplexity', value: 'perplexity' },
+    ],
+    [t],
+  );
+
+  const selectedRange =
+    dayOptions.find((item) => item.value === selectedDays)?.label ?? t('dashboard.days_30');
   
-  // Hover control states for precision chart tracking
   const [chartHoverIndex, setChartHoverIndex] = useState<number | null>(null);
   const [isExporting, setIsExporting] = useState(false);
 
-  // Brand share control to make it dynamic
   const [brandPercentages, setBrandPercentages] = useState<Record<string, number>>({
     Anker: 42.8,
     Baseus: 28.4,
@@ -119,42 +128,50 @@ export default function DashboardView({
     };
   }, [campaignId, selectedDays, selectedModel]);
 
-  const kpis: MetricCard[] = [
-    {
-      id: '1',
-      title: 'Total Mentions',
-      value: kpiData.totalQueries > 0 ? String(kpiData.totalMentions) : '—',
-      change: kpiData.totalQueries > 0 ? `${kpiData.mentionRate}% rate` : 'No data',
-      trend: kpiData.mentionRate >= 50 ? 'up' : 'neutral',
-      progress: kpiData.mentionRate,
-    },
-    {
-      id: '2',
-      title: 'Avg. Rank',
-      value: kpiData.avgRank,
-      change: kpiData.totalMentions > 0 ? 'Lower is better' : 'No data',
-      trend: 'up',
-      progress: kpiData.totalMentions > 0 ? 75 : 0,
-    },
-    {
-      id: '3',
-      title: 'Sentiment Score',
-      value: kpiData.totalQueries > 0 ? `${kpiData.sentimentScore}` : '—',
-      change: kpiData.sentimentScore >= 70 ? 'Positive' : 'Neutral',
-      trend: 'neutral',
-      progress: kpiData.sentimentScore,
-    },
-    {
-      id: '4',
-      title: 'Citation Coverage',
-      value: kpiData.totalQueries > 0 ? `${kpiData.citationCoverage}%` : '—',
-      change: kpiData.totalQueries > 0 ? 'With citations' : 'No data',
-      trend: kpiData.citationCoverage >= 40 ? 'up' : 'neutral',
-      progress: kpiData.citationCoverage,
-    },
-  ];
+  const noData = t('dashboard.no_data');
 
-  // Build chart points from API trend data, fallback to mock when empty
+  const kpis: MetricCard[] = useMemo(
+    () => [
+      {
+        id: '1',
+        title: t('dashboard.metric_total_mentions'),
+        value: kpiData.totalQueries > 0 ? String(kpiData.totalMentions) : '—',
+        change:
+          kpiData.totalQueries > 0
+            ? `${kpiData.mentionRate}% ${t('dashboard.rate_label')}`
+            : noData,
+        trend: kpiData.mentionRate >= 50 ? 'up' : 'neutral',
+        progress: kpiData.mentionRate,
+      },
+      {
+        id: '2',
+        title: t('dashboard.metric_avg_rank'),
+        value: kpiData.avgRank,
+        change: kpiData.totalMentions > 0 ? t('dashboard.lower_is_better') : noData,
+        trend: 'up',
+        progress: kpiData.totalMentions > 0 ? 75 : 0,
+      },
+      {
+        id: '3',
+        title: t('dashboard.metric_sentiment'),
+        value: kpiData.totalQueries > 0 ? `${kpiData.sentimentScore}` : '—',
+        change:
+          kpiData.sentimentScore >= 70 ? t('dashboard.positive') : t('dashboard.neutral'),
+        trend: 'neutral',
+        progress: kpiData.sentimentScore,
+      },
+      {
+        id: '4',
+        title: t('dashboard.metric_citation_coverage'),
+        value: kpiData.totalQueries > 0 ? `${kpiData.citationCoverage}%` : '—',
+        change: kpiData.totalQueries > 0 ? t('dashboard.with_citations') : noData,
+        trend: kpiData.citationCoverage >= 40 ? 'up' : 'neutral',
+        progress: kpiData.citationCoverage,
+      },
+    ],
+    [t, kpiData, noData],
+  );
+
   const chartPoints = useMemo(() => {
     if (sovTrend.length === 0) return [];
 
@@ -187,7 +204,7 @@ export default function DashboardView({
 
   const handleExport = () => {
     if (citationData.length === 0) {
-      alert('No citation data available to export yet.');
+      alert(t('dashboard.export_no_data'));
       return;
     }
     setIsExporting(true);
@@ -223,33 +240,52 @@ export default function DashboardView({
     }));
   }, [competitorData, brandPercentages, brandName]);
 
+  if (!campaignId && !campaignsLoading) {
+    return (
+      <div className="glass-card p-8 rounded-xl max-w-2xl mx-auto text-center py-20 space-y-4">
+        <FolderOpen className="w-12 h-12 text-outline mx-auto" />
+        <h3 className="font-headline text-xl font-bold text-on-surface">{t('campaign.no_active_title')}</h3>
+        <p className="text-sm text-on-surface-variant max-w-md mx-auto">{t('campaign.no_active_desc')}</p>
+        {onManageCampaigns && (
+          <button
+            type="button"
+            onClick={onManageCampaigns}
+            className="px-5 py-2.5 bg-primary text-on-primary text-sm font-bold rounded-lg hover:opacity-95"
+          >
+            {t('campaign.go_settings')}
+          </button>
+        )}
+      </div>
+    );
+  }
+
   return (
     <div id="analytics-dashboard-view" className="space-y-6 py-4 w-full">
       
-      {/* Dashboard Top Header */}
       <section id="dashboard-header-block" className="flex flex-col md:flex-row md:items-end justify-between gap-4">
         <div>
           <div className="flex items-center gap-2 mb-1.5">
-            <span className="font-mono text-[10px] text-primary tracking-widest uppercase font-bold">BRAND: {brandName.toUpperCase()}</span>
+            <span className="font-mono text-[10px] text-primary tracking-widest uppercase font-bold">
+              {t('dashboard.brand_label')}: {brandName.toUpperCase()}
+            </span>
             <span className="w-1.5 h-1.5 rounded-full bg-secondary glow-dot"></span>
-            <span className="text-[10px] text-secondary font-mono">Live Sync</span>
+            <span className="text-[10px] text-secondary font-mono">{t('dashboard.live_sync')}</span>
           </div>
           <h2 className="font-headline text-3xl font-extrabold text-on-surface tracking-tight">
-            {brandName} Monitor
+            {brandName} {t('dashboard.monitor_suffix')}
           </h2>
           <p className="text-xs text-on-surface-variant mt-1 leading-relaxed">
-            {dashboardLoading ? 'Loading live metrics from API...' : 'Real-time Share of Voice across LLM Query Engines.'}
+            {dashboardLoading ? t('dashboard.loading_metrics') : t('dashboard.subtitle_live')}
           </p>
         </div>
 
-        {/* Action controllers */}
         <div className="flex gap-2 shrink-0 flex-wrap">
           <select
             value={selectedDays}
             onChange={(e) => setSelectedDays(Number(e.target.value))}
             className="flex items-center gap-2 px-3 py-2 rounded-lg border border-outline-variant text-on-surface text-xs font-medium bg-surface-container-low"
           >
-            {DAY_OPTIONS.map((item) => (
+            {dayOptions.map((item) => (
               <option key={item.value} value={item.value}>
                 {item.label}
               </option>
@@ -261,7 +297,7 @@ export default function DashboardView({
             onChange={(e) => setSelectedModel(e.target.value)}
             className="flex items-center gap-2 px-3 py-2 rounded-lg border border-outline-variant text-on-surface text-xs font-medium bg-surface-container-low"
           >
-            {MODEL_OPTIONS.map((item) => (
+            {modelOptions.map((item) => (
               <option key={item.value || 'all'} value={item.value}>
                 {item.label}
               </option>
@@ -285,16 +321,14 @@ export default function DashboardView({
             className="flex items-center gap-2 px-4 py-2 rounded bg-primary text-on-primary text-xs font-bold hover:opacity-95 active:scale-[0.98] transition-all cursor-pointer shadow-sm disabled:opacity-55"
           >
             <Download className="w-3.5 h-3.5" />
-            <span>{isExporting ? 'Compiling...' : 'Export Report'}</span>
+            <span>{isExporting ? t('dashboard.export_compiling') : t('dashboard.export_report')}</span>
           </button>
         </div>
       </section>
 
-      {/* KPI scorecard grid modules */}
       <section id="kpi-grid-container" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {kpis.map((card) => {
           const isUp = card.id === '1' || card.id === '4';
-          const isNeutral = card.id === '3';
           const isRank = card.id === '2';
 
           return (
@@ -310,7 +344,6 @@ export default function DashboardView({
               <div className="flex items-baseline justify-between">
                 <span className="font-headline text-2xl font-extrabold text-on-surface tracking-tight">{card.value}</span>
                 
-                {/* Score change pill */}
                 <span className={`text-xs font-mono font-semibold flex items-center gap-0.5 ${
                   isRank ? 'text-primary' : (isUp ? 'text-secondary' : 'text-on-surface')
                 }`}>
@@ -320,7 +353,6 @@ export default function DashboardView({
                 </span>
               </div>
 
-              {/* Multi-tier status progress meter */}
               {card.id !== '3' ? (
                 <div className="mt-4 h-1 w-full bg-surface-container-highest rounded-full overflow-hidden">
                   <div 
@@ -347,15 +379,17 @@ export default function DashboardView({
         })}
       </section>
 
-      {/* Main interactive SVG graph pane */}
       <section id="interactive-charts-block" className="glass-card p-5 lg:p-6 rounded-xl">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8">
           <div>
-            <h3 className="font-headline text-lg font-bold text-on-surface">{selectedDays}-Day SOV Trend</h3>
-            <p className="text-xs text-on-surface-variant leading-relaxed mt-0.5">Comparative visibility percentages across major LLMs</p>
+            <h3 className="font-headline text-lg font-bold text-on-surface">
+              {selectedDays}-{t('dashboard.sov_trend_title')}
+            </h3>
+            <p className="text-xs text-on-surface-variant leading-relaxed mt-0.5">
+              {t('dashboard.sov_trend_subtitle')}
+            </p>
           </div>
 
-          {/* Color Graph Legends */}
           <div className="flex items-center gap-4 flex-wrap">
             <div className="flex items-center gap-1.5">
               <span className="w-2.5 h-2.5 rounded-full bg-primary status-glow"></span>
@@ -378,7 +412,7 @@ export default function DashboardView({
 
         {chartPoints.length === 0 ? (
           <div className="h-64 flex items-center justify-center text-sm text-on-surface-variant">
-            No SOV trend data yet. Run a campaign scan to populate the chart.
+            {t('dashboard.no_trend_data')}
           </div>
         ) : (
         <div 
@@ -386,7 +420,6 @@ export default function DashboardView({
           className="relative h-64 w-full"
           onMouseLeave={() => setChartHoverIndex(null)}
         >
-          {/* Background Grid Lines rendering */}
           <div className="absolute inset-0 flex flex-col justify-between pointer-events-none z-0">
             {[20, 60, 100, 140, 180].map((y, idx) => (
               <div 
@@ -443,7 +476,6 @@ export default function DashboardView({
             })}
           </svg>
 
-          {/* Left Y Axis Labels */}
           <div className="absolute -left-10 top-0 h-full flex flex-col justify-between text-[9px] text-outline font-mono pointer-events-none z-10 pb-4">
             <span>100%</span>
             <span>75%</span>
@@ -452,7 +484,6 @@ export default function DashboardView({
             <span>0%</span>
           </div>
 
-          {/* Customized Float Interactive Tooltip Box */}
           {chartHoverIndex !== null && (
             <div 
               className="absolute z-30 bg-surface-container-high border border-outline-variant p-3 rounded-lg shadow-xl text-[11px] font-mono w-[180px] pointer-events-none"
@@ -462,8 +493,10 @@ export default function DashboardView({
               }}
             >
               <div className="border-b border-outline-variant/60 pb-1.5 mb-2 flex items-center justify-between">
-                <span className="font-bold text-on-surface uppercase">{chartPoints[chartHoverIndex].day} Metrics</span>
-                <span className="text-[10px] text-primary font-semibold">Active Sync</span>
+                <span className="font-bold text-on-surface uppercase">
+                  {chartPoints[chartHoverIndex].day} {t('dashboard.tooltip_metrics')}
+                </span>
+                <span className="text-[10px] text-primary font-semibold">{t('dashboard.active_sync')}</span>
               </div>
               <div className="space-y-1">
                 <div className="flex justify-between items-center text-primary">
@@ -489,15 +522,13 @@ export default function DashboardView({
         )}
       </section>
 
-      {/* Competitors & Citations Bottom Grid row */}
       <section id="leaderboard-bottom-row" className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         
-        {/* Left Side: Competitor Share adjusts */}
         <div id="box-competitor-share" className="glass-card p-5 lg:p-6 rounded-xl flex flex-col justify-between">
           <div className="flex justify-between items-center mb-6">
             <div>
-              <h3 className="font-headline text-lg font-bold text-on-surface">Competitor Share</h3>
-              <p className="text-xs text-on-surface-variant mt-0.5">Control simulation percentages dynamic values below</p>
+              <h3 className="font-headline text-lg font-bold text-on-surface">{t('dashboard.competitor_share')}</h3>
+              <p className="text-xs text-on-surface-variant mt-0.5">{t('dashboard.competitor_share_sub')}</p>
             </div>
             <button className="p-1 px-2 text-on-surface-variant hover:text-on-surface hover:bg-surface-container rounded cursor-pointer">
               <MoreHorizontal className="w-5 h-5" />
@@ -509,7 +540,7 @@ export default function DashboardView({
               <div key={entry.name} className="space-y-2">
                 <div className="flex justify-between text-xs items-center">
                   <span className={`font-semibold ${entry.isBrand ? 'text-primary' : 'text-on-surface-variant'}`}>
-                    {entry.name}{entry.isBrand ? ' (Your Brand)' : ''}
+                    {entry.name}{entry.isBrand ? ` ${t('dashboard.your_brand')}` : ''}
                   </span>
                   <span className="font-mono text-on-surface font-bold">{entry.value.toFixed(1)}%</span>
                 </div>
@@ -524,12 +555,11 @@ export default function DashboardView({
           </div>
         </div>
 
-        {/* Right Side: Citations Leaderboard */}
         <div id="box-citations-leaderboard" className="glass-card p-5 lg:p-6 rounded-xl">
           <div className="flex items-center justify-between mb-6">
             <div>
-              <h3 className="font-headline text-lg font-bold text-on-surface">Citation Leaderboard</h3>
-              <p className="text-xs text-on-surface-variant mt-0.5">Top digital publishers cited across target model results</p>
+              <h3 className="font-headline text-lg font-bold text-on-surface">{t('dashboard.citation_leaderboard')}</h3>
+              <p className="text-xs text-on-surface-variant mt-0.5">{t('dashboard.citation_leaderboard_sub')}</p>
             </div>
             
             <button 
@@ -537,7 +567,7 @@ export default function DashboardView({
               onClick={onNavigateToEngines}
               className="text-primary text-[10px] font-bold font-mono tracking-wider hover:underline flex items-center gap-0.5"
             >
-              <span>VIEW DETAILED TIMELINE</span>
+              <span>{t('dashboard.view_timeline')}</span>
               <ChevronRight className="w-3.5 h-3.5" />
             </button>
           </div>
@@ -558,14 +588,14 @@ export default function DashboardView({
                     <h4 className="text-sm font-semibold text-on-surface group-hover:text-primary transition-colors flex items-center gap-1.5">
                       <span>{media.domain}</span>
                     </h4>
-                    <p className="text-[10px] text-on-surface-variant">Citation source</p>
+                    <p className="text-[10px] text-on-surface-variant">{t('dashboard.citation_source')}</p>
                   </div>
                 </div>
 
                 <div className="text-right">
                   <p className="font-mono text-sm font-bold text-on-surface">{media.count}</p>
                   <span className="text-[9px] font-semibold font-mono text-secondary">
-                    {media.count > 0 ? 'Cited' : 'No data'}
+                    {media.count > 0 ? t('dashboard.cited') : noData}
                   </span>
                 </div>
               </div>

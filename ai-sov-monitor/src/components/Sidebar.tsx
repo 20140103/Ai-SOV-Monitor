@@ -23,9 +23,10 @@ interface SidebarProps {
   setActiveTab: (tab: TabType) => void;
   onNewCampaignClick?: () => void;
   onDocsClick?: () => void;
+  activeCampaignBrand?: string | null;
 }
 
-export default function Sidebar({ activeTab, setActiveTab, onNewCampaignClick, onDocsClick }: SidebarProps) {
+export default function Sidebar({ activeTab, setActiveTab, onNewCampaignClick, onDocsClick, activeCampaignBrand }: SidebarProps) {
   const { t } = useLanguage();
   
   const menuItems = [
@@ -51,10 +52,12 @@ export default function Sidebar({ activeTab, setActiveTab, onNewCampaignClick, o
             <Cpu className="w-4 h-4 text-primary" />
           </div>
           <div id="project-details">
-            <p className="font-mono text-xs font-semibold text-on-surface">{t('sidebar.project')}</p>
+            <p className="font-mono text-xs font-semibold text-on-surface truncate">
+              {activeCampaignBrand ?? t('sidebar.project')}
+            </p>
             <p className="text-[10px] text-on-surface-variant flex items-center gap-1.5 leading-none mt-1">
               <span className="w-1.5 h-1.5 rounded-full bg-secondary animate-pulse shadow-[0_0_6px_#ffb787]"></span>
-              {t('sidebar.monitoring_active')}
+              {activeCampaignBrand ? t('sidebar.monitoring_active') : t('campaign.switcher_none')}
             </p>
           </div>
         </div>

@@ -20,14 +20,7 @@ import {
 import { PromptAnalysis } from '../types';
 import { api } from '../api/client';
 import { buildPromptAnalysis, groupResultsByPrompt } from '../api/mappers';
-
-const MODEL_FILTERS = [
-  { label: 'All Models', value: '' },
-  { label: 'GPT-4o-mini', value: 'openai' },
-  { label: 'Gemini 1.5 Flash', value: 'gemini' },
-  { label: 'DeepSeek V3', value: 'deepseek' },
-  { label: 'Perplexity Sonar', value: 'perplexity' },
-];
+import { useLanguage } from '../LanguageContext';
 
 interface PromptAnalysisViewProps {
   brandName: string;
@@ -44,6 +37,7 @@ export default function PromptAnalysisView({
   initialPrompt,
   searchTerm = '',
 }: PromptAnalysisViewProps) {
+  const { t } = useLanguage();
   const [loading, setLoading] = useState(false);
   const [running, setRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -53,6 +47,17 @@ export default function PromptAnalysisView({
   const [selectedEngineFilter, setSelectedEngineFilter] = useState('');
   const [expandedResponseIds, setExpandedResponseIds] = useState<Record<string, boolean>>({});
   const [isExporting, setIsExporting] = useState(false);
+
+  const modelFilters = useMemo(
+    () => [
+      { label: t('engines.all_models'), value: '' },
+      { label: 'GPT-4o-mini', value: 'openai' },
+      { label: 'Gemini 1.5 Flash', value: 'gemini' },
+      { label: 'DeepSeek V3', value: 'deepseek' },
+      { label: 'Perplexity Sonar', value: 'perplexity' },
+    ],
+    [t],
+  );
 
   const loadResults = useCallback(async () => {
     if (!campaignId) {
@@ -82,11 +87,11 @@ export default function PromptAnalysisView({
         return analyses[0]?.prompt ?? '';
       });
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load results');
+      setError(err instanceof Error ? err.message : t('engines.load_failed'));
     } finally {
       setLoading(false);
     }
-  }, [campaignId, initialPrompt, campaignPrompts]);
+  }, [campaignId, initialPrompt, campaignPrompts, t]);
 
   useEffect(() => {
     void loadResults();
@@ -106,7 +111,7 @@ export default function PromptAnalysisView({
       await api.runCampaign(campaignId);
       await loadResults();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Scan failed');
+      setError(err instanceof Error ? err.message : t('engines.scan_failed'));
     } finally {
       setRunning(false);
     }
@@ -133,7 +138,7 @@ export default function PromptAnalysisView({
     .filter((resp) => {
       if (!selectedEngineFilter) return true;
       const filterLabel =
-        MODEL_FILTERS.find((item) => item.value === selectedEngineFilter)?.label ?? '';
+        modelFilters.find((item) => item.value === selectedEngineFilter)?.label ?? '';
       return resp.engine.toLowerCase().includes(filterLabel.toLowerCase().split(' ')[0]);
     })
     .sort((a, b) => {
@@ -154,10 +159,8 @@ export default function PromptAnalysisView({
     return (
       <div className="glass-card p-8 rounded-xl max-w-3xl mx-auto text-center py-16 space-y-3">
         <Cpu className="w-10 h-10 text-outline mx-auto" />
-        <h3 className="font-headline text-xl font-bold text-on-surface">No Active Campaign</h3>
-        <p className="text-xs text-on-surface-variant">
-          Create a campaign in Settings and run a scan to see engine responses here.
-        </p>
+        <h3 className="font-headline text-xl font-bold text-on-surface">{t('engines.no_campaign_title')}</h3>
+        <p className="text-xs text-on-surface-variant">{t('engines.no_campaign_desc')}</p>
       </div>
     );
   }
@@ -166,9 +169,9 @@ export default function PromptAnalysisView({
     <div id="engines-feed-container" className="space-y-6 py-4 w-full">
       <section id="breadcrumb-and-actions" className="space-y-4">
         <div className="flex items-center gap-1.5 text-[11px] text-on-surface-variant font-mono">
-          <span>Engines</span>
+          <span>{t('engines.breadcrumb_engines')}</span>
           <ChevronRight className="w-3.5 h-3.5 text-outline" />
-          <span>Prompt Analysis</span>
+          <span>{t('engines.breadcrumb_analysis')}</span>
           <ChevronRight className="w-3.5 h-3.5 text-outline" />
           <span className="text-on-surface font-semibold bg-surface-container px-1.5 py-0.5 border border-outline-variant/30 rounded">
             {brandName}
@@ -178,23 +181,27 @@ export default function PromptAnalysisView({
         <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
           <div className="space-y-1.5 flex-1 max-w-3xl">
             <h2 className="font-headline text-2xl lg:text-3xl font-extrabold text-on-surface tracking-tight leading-tight">
-              {activePromptData ? `Prompt: ${activePromptData.prompt}` : 'Engine Response Timeline'}
+              {activePromptData
+                ? `${t('engines.prompt_prefix')}: ${activePromptData.prompt}`
+                : t('engines.timeline_title')}
             </h2>
             <p className="text-xs text-on-surface-variant flex items-center gap-2">
               {loading ? (
                 <span className="flex items-center gap-1.5">
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" /> Loading from API...
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" /> {t('engines.loading_api')}
                 </span>
               ) : (
                 <>
                   <span>
-                    {promptAnalyses.length} prompt(s),{' '}
-                    {activePromptData?.responses.length ?? 0} model response(s)
+                    {promptAnalyses.length} {t('engines.prompts_unit')},{' '}
+                    {activePromptData?.responses.length ?? 0} {t('engines.responses_unit')}
                   </span>
                   {activePromptData && (
                     <>
                       <span className="w-1 h-1 rounded-full bg-outline"></span>
-                      <span>Last sync: {activePromptData.lastSync}</span>
+                      <span>
+                        {t('engines.last_sync_prefix')}: {activePromptData.lastSync}
+                      </span>
                     </>
                   )}
                 </>
@@ -210,7 +217,7 @@ export default function PromptAnalysisView({
               className="px-4 py-2 bg-surface-container-high border border-outline-variant rounded-lg text-xs font-semibold flex items-center gap-1.5 hover:bg-surface-container-highest transition-colors cursor-pointer disabled:opacity-50"
             >
               <Download className="w-3.5 h-3.5" />
-              <span>{isExporting ? 'Exporting...' : 'Export CSV'}</span>
+              <span>{isExporting ? t('engines.exporting') : t('engines.export_csv')}</span>
             </button>
             <button
               id="btn-rerun-prmt"
@@ -219,7 +226,7 @@ export default function PromptAnalysisView({
               className="px-4 py-2 bg-primary text-on-primary rounded-lg text-xs font-bold flex items-center gap-1.5 hover:opacity-95 transition-opacity cursor-pointer disabled:opacity-50"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${running ? 'animate-spin' : ''}`} />
-              <span>{running ? 'Running Scan...' : 'Re-Run Campaign'}</span>
+              <span>{running ? t('engines.running_scan') : t('engines.rerun_campaign')}</span>
             </button>
           </div>
         </div>
@@ -241,7 +248,7 @@ export default function PromptAnalysisView({
                 >
                   {prompt.slice(0, 48)}
                   {prompt.length > 48 ? '...' : ''}
-                  {hasData ? ` (${analysis!.sovScore}%)` : ' (pending)'}
+                  {hasData ? ` (${analysis!.sovScore}%)` : ` ${t('engines.pending')}`}
                 </button>
               );
             })}
@@ -258,21 +265,19 @@ export default function PromptAnalysisView({
       {loading && !activePromptData ? (
         <div className="flex items-center justify-center py-16 text-on-surface-variant text-sm gap-2">
           <Loader2 className="w-5 h-5 animate-spin" />
-          <span>Loading engine responses...</span>
+          <span>{t('engines.loading_responses')}</span>
         </div>
       ) : !activePromptData ? (
         <div className="glass-card p-8 rounded-xl max-w-3xl mx-auto text-center py-16 space-y-3">
           <EyeOff className="w-10 h-10 text-outline mx-auto" />
-          <h3 className="font-headline text-xl font-bold text-on-surface">No Scan Results Yet</h3>
-          <p className="text-xs text-on-surface-variant">
-            Run a campaign scan from Settings to populate engine response data.
-          </p>
+          <h3 className="font-headline text-xl font-bold text-on-surface">{t('engines.no_results_title')}</h3>
+          <p className="text-xs text-on-surface-variant">{t('engines.no_results_desc')}</p>
           <button
             onClick={() => void handleRunScan()}
             disabled={running}
             className="px-4 py-2 bg-primary text-on-primary text-xs font-bold rounded-lg"
           >
-            Run First Scan
+            {t('engines.run_first_scan')}
           </button>
         </div>
       ) : (
@@ -280,19 +285,19 @@ export default function PromptAnalysisView({
           <section id="prompt-telemetry-grid" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <div className="bg-surface-container border border-outline-variant/60 p-4 rounded-xl">
               <p className="font-mono text-[9px] text-on-surface-variant mb-1 uppercase tracking-wider font-semibold">
-                SOV SCORE
+                {t('engines.lbl_sov')}
               </p>
               <p className="font-headline text-2xl font-bold text-primary">{activePromptData.sovScore}%</p>
             </div>
             <div className="bg-surface-container border border-outline-variant/60 p-4 rounded-xl">
               <p className="font-mono text-[9px] text-on-surface-variant mb-1 uppercase tracking-wider font-semibold">
-                AVG. RANK
+                {t('engines.lbl_avg_rank')}
               </p>
               <p className="font-headline text-2xl font-bold text-on-surface">{activePromptData.avgRank}</p>
             </div>
             <div className="bg-surface-container border border-outline-variant/60 p-4 rounded-xl">
               <p className="font-mono text-[9px] text-on-surface-variant mb-1 uppercase tracking-wider font-semibold">
-                MENTIONS
+                {t('engines.lbl_mentions')}
               </p>
               <p className="font-headline text-2xl font-bold text-on-surface">
                 {activePromptData.mentionsCount}
@@ -300,7 +305,7 @@ export default function PromptAnalysisView({
             </div>
             <div className="bg-surface-container border border-outline-variant/60 p-4 rounded-xl">
               <p className="font-mono text-[9px] text-on-surface-variant mb-1 uppercase tracking-wider font-semibold">
-                SENTIMENT
+                {t('engines.lbl_sentiment')}
               </p>
               <p className="font-headline text-2xl font-bold text-secondary">
                 {activePromptData.sentimentScore}
@@ -313,19 +318,19 @@ export default function PromptAnalysisView({
             className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-outline-variant/40 pb-4"
           >
             <div className="flex items-center gap-4 flex-wrap">
-              <h3 className="font-headline text-md font-bold text-on-surface">AI Dispatcher Responses</h3>
+              <h3 className="font-headline text-md font-bold text-on-surface">{t('engines.dispatcher_responses')}</h3>
               <div className="flex bg-surface-container rounded-lg p-1 border border-outline-variant text-[10px] font-mono tracking-wider uppercase font-bold">
                 <button
                   onClick={() => setSortOrder('chronological')}
                   className={`px-3 py-1 rounded ${sortOrder === 'chronological' ? 'bg-primary text-on-primary' : 'text-on-surface-variant'}`}
                 >
-                  Chronological
+                  {t('engines.sort_chronological')}
                 </button>
                 <button
                   onClick={() => setSortOrder('rank')}
                   className={`px-3 py-1 rounded ${sortOrder === 'rank' ? 'bg-primary text-on-primary' : 'text-on-surface-variant'}`}
                 >
-                  By Rank
+                  {t('engines.sort_by_rank')}
                 </button>
               </div>
             </div>
@@ -335,7 +340,7 @@ export default function PromptAnalysisView({
               onChange={(e) => setSelectedEngineFilter(e.target.value)}
               className="bg-surface-container-low border border-outline-variant/60 rounded-lg px-2.5 py-1 text-xs text-on-surface focus:border-primary outline-none"
             >
-              {MODEL_FILTERS.map((item) => (
+              {modelFilters.map((item) => (
                 <option key={item.label} value={item.value}>
                   {item.label}
                 </option>
@@ -350,7 +355,7 @@ export default function PromptAnalysisView({
             {filteredResponses.length === 0 ? (
               <div className="p-8 text-center bg-surface-container-low border border-outline-variant rounded-xl max-w-xl mx-auto">
                 <EyeOff className="w-8 h-8 text-outline mx-auto mb-2" />
-                <p className="text-xs text-on-surface-variant">No responses match the current filter.</p>
+                <p className="text-xs text-on-surface-variant">{t('engines.no_filter_match')}</p>
               </div>
             ) : (
               filteredResponses.map((response) => {
@@ -390,11 +395,11 @@ export default function PromptAnalysisView({
                                 : 'bg-outline-variant/10 border-outline-variant/25 text-outline'
                             }`}
                           >
-                            {isMentioned ? 'MENTIONED' : 'NOT MENTIONED'}
+                            {isMentioned ? t('engines.lbl_mentioned') : t('engines.lbl_not_mentioned')}
                           </span>
                           {response.rank && (
                             <span className="text-xs font-semibold font-mono bg-surface-container px-2 py-0.5 border border-outline-variant/30 rounded">
-                              Rank #{response.rank}
+                              {t('engines.rank_prefix')} #{response.rank}
                             </span>
                           )}
                         </div>
@@ -411,13 +416,13 @@ export default function PromptAnalysisView({
                         <div className="p-6 flex flex-col items-center py-8 text-center">
                           <EyeOff className="w-8 h-8 text-outline mb-2" />
                           <p className="text-xs text-on-surface-variant">
-                            {response.engine} did not mention {brandName}.
+                            {response.engine} {t('engines.not_mention_body')} {brandName}.
                           </p>
                           <button
                             onClick={() => toggleExpandResponse(response.id)}
                             className="mt-4 text-primary text-xs font-bold hover:underline flex items-center gap-0.5"
                           >
-                            {isExpanded ? 'Hide response' : 'View response'}
+                            {isExpanded ? t('engines.hide_response') : t('engines.view_response')}
                             <ChevronDown
                               className={`w-3.5 h-3.5 transition-transform ${isExpanded ? 'rotate-180' : ''}`}
                             />
@@ -433,11 +438,11 @@ export default function PromptAnalysisView({
                           <div className="space-y-4">
                             <div>
                               <p className="font-mono text-[9px] text-on-surface-variant mb-1.5 uppercase font-semibold">
-                                TOP CITATIONS
+                                {t('engines.top_citations')}
                               </p>
                               <div className="space-y-1.5">
                                 {response.citations.length === 0 ? (
-                                  <p className="text-xs text-outline">No citations extracted</p>
+                                  <p className="text-xs text-outline">{t('engines.lbl_no_citation')}</p>
                                 ) : (
                                   response.citations.map((cit, cIdx) => (
                                     <div
@@ -456,7 +461,7 @@ export default function PromptAnalysisView({
                             {response.extractionMeta.length > 0 && (
                               <div>
                                 <p className="font-mono text-[9px] text-on-surface-variant mb-1.5 uppercase font-semibold">
-                                  EXTRACTION META
+                                  {t('engines.extraction_meta')}
                                 </p>
                                 <div className="flex flex-wrap gap-1.5">
                                   {response.extractionMeta.map((tag) => (
@@ -473,7 +478,7 @@ export default function PromptAnalysisView({
                           </div>
                           <div>
                             <p className="font-mono text-[9px] text-on-surface-variant mb-1.5 uppercase font-semibold">
-                              RAW RESPONSE
+                              {t('engines.lbl_raw_response')}
                             </p>
                             <div
                               className={`bg-surface-container-lowest border border-outline-variant/50 p-3.5 rounded-lg font-mono text-outline text-[11px] whitespace-pre-wrap overflow-hidden ${
@@ -486,7 +491,7 @@ export default function PromptAnalysisView({
                               onClick={() => toggleExpandResponse(response.id)}
                               className="mt-2 text-primary text-[10px] font-bold flex items-center gap-1"
                             >
-                              {isExpanded ? 'Collapse' : 'Expand full response'}
+                              {isExpanded ? t('engines.collapse') : t('engines.expand_response')}
                               {isExpanded ? (
                                 <ChevronUp className="w-3.5 h-3.5" />
                               ) : (

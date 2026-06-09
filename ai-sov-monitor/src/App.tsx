@@ -28,6 +28,7 @@ import {
 import { useLanguage } from './LanguageContext';
 import { useAuth } from './auth/AuthContext';
 import { api, mapCampaignToUi } from './api/client';
+import { loadActiveCampaignId, saveActiveCampaignId } from './lib/campaignStorage';
 
 export default function App() {
   const { t } = useLanguage();
@@ -44,10 +45,23 @@ export default function App() {
   const [campaigns, setCampaigns] = useState<Campaign[]>([]);
   const [campaignsLoading, setCampaignsLoading] = useState(true);
   const [logs, setLogs] = useState<LogItem[]>([]);
+  const [newCampaignRequest, setNewCampaignRequest] = useState(0);
 
   const activeCampaign = useMemo(
     () => campaigns.find((item) => item.id === activeCampaignId) ?? null,
     [campaigns, activeCampaignId],
+  );
+
+  const selectCampaign = useCallback(
+    (campaignId: string | null) => {
+      setActiveCampaignId(campaignId);
+      saveActiveCampaignId(campaignId);
+      if (campaignId) {
+        const campaign = campaigns.find((item) => item.id === campaignId);
+        if (campaign) setBrandName(campaign.targetBrand);
+      }
+    },
+    [campaigns],
   );
 
   const refreshCampaigns = useCallback(async () => {
@@ -62,15 +76,19 @@ export default function App() {
       const mapped = apiCampaigns.map(mapCampaignToUi);
       setCampaigns(mapped);
       setActiveCampaignId((current) => {
+        const saved = loadActiveCampaignId();
+        if (saved && mapped.some((item) => item.id === saved)) return saved;
         if (current && mapped.some((item) => item.id === current)) return current;
         return mapped[0]?.id ?? null;
       });
-      if (mapped.length > 0) {
-        setBrandName((currentBrand) => {
-          const stillExists = mapped.some((item) => item.targetBrand === currentBrand);
-          return stillExists ? currentBrand : mapped[0].targetBrand;
-        });
-      }
+      setBrandName((currentBrand) => {
+        const saved = loadActiveCampaignId();
+        const savedCampaign = saved ? mapped.find((item) => item.id === saved) : null;
+        if (savedCampaign) return savedCampaign.targetBrand;
+        const activeMatch = mapped.find((item) => item.targetBrand === currentBrand);
+        if (activeMatch) return currentBrand;
+        return mapped[0]?.targetBrand ?? currentBrand;
+      });
     } catch (error) {
       console.error('Failed to load campaigns:', error);
     } finally {
@@ -117,6 +135,11 @@ export default function App() {
     }
   };
 
+  const openNewCampaign = () => {
+    setProtectedTab(TabType.Settings);
+    setNewCampaignRequest((value) => value + 1);
+  };
+
   const navigateToEngines = (prompt?: string) => {
     setSelectedEnginePrompt(prompt);
     setProtectedTab(TabType.Engines);
@@ -159,8 +182,10 @@ export default function App() {
             brandName={brandName}
             setBrandName={setBrandName}
             campaignId={activeCampaignId}
+            campaignsLoading={campaignsLoading}
             searchTerm={searchTerm}
             onNavigateToEngines={() => navigateToEngines()}
+            onManageCampaigns={openNewCampaign}
           />
         );
       case TabType.Engines:
@@ -190,16 +215,15 @@ export default function App() {
       case TabType.Settings:
         return (
           <CampaignsSettingsView
-            brandName={brandName}
-            setBrandName={setBrandName}
             campaigns={campaigns}
             setCampaigns={setCampaigns}
             logs={logs}
             setLogs={setLogs}
             activeCampaignId={activeCampaignId}
-            setActiveCampaignId={setActiveCampaignId}
+            onSelectCampaign={selectCampaign}
             onRefreshCampaigns={refreshCampaigns}
             campaignsLoading={campaignsLoading}
+            newCampaignRequest={newCampaignRequest}
           />
         );
       case TabType.Profile:
@@ -282,8 +306,9 @@ export default function App() {
       <Sidebar
         activeTab={activeTab}
         setActiveTab={setProtectedTab}
-        onNewCampaignClick={() => setProtectedTab(TabType.Settings)}
+        onNewCampaignClick={openNewCampaign}
         onDocsClick={navigateToDocs}
+        activeCampaignBrand={activeCampaign?.targetBrand}
       />
 
       <main id="main-scrollable-deck" className="flex-1 md:ml-64 flex flex-col min-h-screen overflow-hidden">
@@ -301,6 +326,12 @@ export default function App() {
           onAlertsClick={() => setProtectedTab(TabType.Alerts)}
           onLogout={handleLogout}
           onProfileClick={() => setProtectedTab(TabType.Profile)}
+          campaigns={campaigns}
+          activeCampaignId={activeCampaignId}
+          campaignsLoading={campaignsLoading}
+          onSelectCampaign={selectCampaign}
+          onManageCampaigns={() => setProtectedTab(TabType.Settings)}
+          onCreateCampaign={openNewCampaign}
         />
 
         <div
