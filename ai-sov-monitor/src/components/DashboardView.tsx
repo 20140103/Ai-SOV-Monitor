@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { 
   Calendar, 
   Download, 
@@ -16,31 +16,76 @@ import {
   Info
 } from 'lucide-react';
 import { MetricCard } from '../types';
+import { api, CitationPoint, CompetitorPoint, SovTrendPoint } from '../api/client';
 
 interface DashboardViewProps {
   brandName: string;
   setBrandName: (name: string) => void;
+  campaignId: string | null;
   onNavigateToEngines: () => void;
 }
 
 export default function DashboardView({ 
   brandName, 
   setBrandName,
+  campaignId,
   onNavigateToEngines
 }: DashboardViewProps) {
   const [selectedRange, setSelectedRange] = useState('Last 30 Days');
+  const [sovTrend, setSovTrend] = useState<SovTrendPoint[]>([]);
+  const [competitorData, setCompetitorData] = useState<CompetitorPoint[]>([]);
+  const [citationData, setCitationData] = useState<CitationPoint[]>([]);
+  const [dashboardLoading, setDashboardLoading] = useState(false);
   
   // Hover control states for precision chart tracking
   const [chartHoverIndex, setChartHoverIndex] = useState<number | null>(null);
   const [isExporting, setIsExporting] = useState(false);
 
   // Brand share control to make it dynamic
-  const [brandPercentages, setBrandPercentages] = useState({
+  const [brandPercentages, setBrandPercentages] = useState<Record<string, number>>({
     Anker: 42.8,
     Baseus: 28.4,
     UGREEN: 15.2,
     Belkin: 13.6
   });
+
+  useEffect(() => {
+    if (!campaignId) return;
+
+    let cancelled = false;
+    setDashboardLoading(true);
+
+    Promise.all([
+      api.getSovTrend(campaignId, 30),
+      api.getCompetitors(campaignId, 30),
+      api.getCitations(campaignId, 30, 10),
+    ])
+      .then(([sovRes, competitorRes, citationRes]) => {
+        if (cancelled) return;
+        setSovTrend(sovRes.trend);
+        setCompetitorData(competitorRes.brands);
+        setCitationData(citationRes.citations);
+
+        const totalMentions = competitorRes.brands.reduce((sum, item) => sum + item.mention_count, 0);
+        if (totalMentions > 0) {
+          const next: Record<string, number> = {};
+          for (const item of competitorRes.brands) {
+            next[item.brand] = Number(((item.mention_count / totalMentions) * 100).toFixed(1));
+          }
+          setBrandPercentages(next);
+        }
+      })
+      .catch((error) => {
+        console.error('Dashboard data load failed:', error);
+      })
+      .finally(() => {
+        if (!cancelled) setDashboardLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [campaignId]);
 
   const kpis: MetricCard[] = [
     { id: '1', title: 'Total Mentions', value: '142.5k', change: '+12.4%', trend: 'up', progress: 75 },
@@ -49,19 +94,39 @@ export default function DashboardView({
     { id: '4', title: 'Citation Coverage', value: '64.1%', change: 'Global', trend: 'up', progress: 64 },
   ];
 
-  // Raw mock timeline datasets across ChatGPT, Gemini, and Perplexity for local SVG compilation
-  const chartPoints = [
-    { day: 'Day 3', chatgpt: 40, gemini: 25, perplexity: 15 },
-    { day: 'Day 6', chatgpt: 48, gemini: 20, perplexity: 18 },
-    { day: 'Day 9', chatgpt: 35, gemini: 30, perplexity: 12 },
-    { day: 'Day 12', chatgpt: 50, gemini: 28, perplexity: 22 },
-    { day: 'Day 15', chatgpt: 45, gemini: 38, perplexity: 14 },
-    { day: 'Day 18', chatgpt: 68, gemini: 15, perplexity: 21 },
-    { day: 'Day 21', chatgpt: 32, gemini: 42, perplexity: 10 },
-    { day: 'Day 24', chatgpt: 75, gemini: 28, perplexity: 19 },
-    { day: 'Day 27', chatgpt: 40, gemini: 55, perplexity: 12 },
-    { day: 'Day 30', chatgpt: 85, gemini: 18, perplexity: 26 },
-  ];
+  // Build chart points from API trend data, fallback to mock when empty
+  const chartPoints = useMemo(() => {
+    if (sovTrend.length === 0) {
+      return [
+        { day: 'Day 3', chatgpt: 40, gemini: 25, perplexity: 15 },
+        { day: 'Day 6', chatgpt: 48, gemini: 20, perplexity: 18 },
+        { day: 'Day 9', chatgpt: 35, gemini: 30, perplexity: 12 },
+        { day: 'Day 12', chatgpt: 50, gemini: 28, perplexity: 22 },
+        { day: 'Day 15', chatgpt: 45, gemini: 38, perplexity: 14 },
+        { day: 'Day 18', chatgpt: 68, gemini: 15, perplexity: 21 },
+        { day: 'Day 21', chatgpt: 32, gemini: 42, perplexity: 10 },
+        { day: 'Day 24', chatgpt: 75, gemini: 28, perplexity: 19 },
+        { day: 'Day 27', chatgpt: 40, gemini: 55, perplexity: 12 },
+        { day: 'Day 30', chatgpt: 85, gemini: 18, perplexity: 26 },
+      ];
+    }
+
+    const byDate = new Map<string, { chatgpt: number; gemini: number; deepseek: number }>();
+    for (const point of sovTrend) {
+      const current = byDate.get(point.date) ?? { chatgpt: 0, gemini: 0, deepseek: 0 };
+      if (point.model_name === 'openai') current.chatgpt = point.mention_rate;
+      if (point.model_name === 'gemini') current.gemini = point.mention_rate;
+      if (point.model_name === 'deepseek') current.deepseek = point.mention_rate;
+      byDate.set(point.date, current);
+    }
+
+    return [...byDate.entries()].map(([date, values]) => ({
+      day: date.slice(5),
+      chatgpt: values.chatgpt,
+      gemini: values.gemini,
+      perplexity: values.deepseek,
+    }));
+  }, [sovTrend]);
 
   // Compute standard SVG lines matching exact box proportions (1000px width x 200px height)
   const getSvgPath = (key: 'chatgpt' | 'gemini' | 'perplexity') => {
@@ -76,41 +141,36 @@ export default function DashboardView({
   };
 
   const handleExport = () => {
+    if (citationData.length === 0) {
+      alert('No citation data available to export yet.');
+      return;
+    }
     setIsExporting(true);
-    setTimeout(() => {
-      setIsExporting(false);
-      alert('Report exported successfully to CSV archive format!');
-    }, 1500);
+    const rows = ['domain,count,top_url', ...citationData.map((item) => `${item.domain},${item.count},"${item.urls[0] ?? ''}"`)];
+    const blob = new Blob([rows.join('\n')], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `${brandName}-citations.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+    setIsExporting(false);
   };
 
-  const adjustShare = (brand: 'Anker' | 'Baseus' | 'UGREEN' | 'Belkin', amount: number) => {
-    setBrandPercentages(prev => {
-      const copy = { ...prev };
-      const current = copy[brand];
-      const next = Math.max(0, Math.min(100, Number((current + amount).toFixed(1))));
-      
-      const diff = next - current;
-      copy[brand] = next;
-
-      // Classically distribute difference symmetrically to remaining brands to preserve sum total ~100%
-      const otherKeys = (Object.keys(copy) as Array<typeof brand>).filter(k => k !== brand);
-      const totalOthers = otherKeys.reduce((acc, k) => acc + copy[k], 0);
-
-      if (totalOthers > 0) {
-        otherKeys.forEach(k => {
-          const ratio = copy[k] / totalOthers;
-          copy[k] = Math.max(0, Number((copy[k] - diff * ratio).toFixed(1)));
-        });
-      } else {
-        // Fallback uniform distribute
-        otherKeys.forEach(k => {
-          copy[k] = Math.max(0, Number((copy[k] - diff / 3).toFixed(1)));
-        });
-      }
-
-      return copy;
-    });
-  };
+  const competitorEntries = useMemo(() => {
+    if (competitorData.length > 0) {
+      return competitorData.map((item) => ({
+        name: item.brand,
+        value: brandPercentages[item.brand] ?? 0,
+        isBrand: item.brand === brandName,
+      }));
+    }
+    return Object.entries(brandPercentages).map(([name, value]) => ({
+      name,
+      value,
+      isBrand: name === brandName || name === 'Anker',
+    }));
+  }, [competitorData, brandPercentages, brandName]);
 
   return (
     <div id="analytics-dashboard-view" className="space-y-6 py-4 w-full">
@@ -123,8 +183,12 @@ export default function DashboardView({
             <span className="w-1.5 h-1.5 rounded-full bg-secondary glow-dot"></span>
             <span className="text-[10px] text-secondary font-mono">Live Sync</span>
           </div>
-          <h2 className="font-headline text-3xl font-extrabold text-on-surface tracking-tight">Project Alpha</h2>
-          <p className="text-xs text-on-surface-variant mt-1 leading-relaxed">Real-time Share of Voice across LLM Query Engines.</p>
+          <h2 className="font-headline text-3xl font-extrabold text-on-surface tracking-tight">
+            {brandName} Monitor
+          </h2>
+          <p className="text-xs text-on-surface-variant mt-1 leading-relaxed">
+            {dashboardLoading ? 'Loading live metrics from API...' : 'Real-time Share of Voice across LLM Query Engines.'}
+          </p>
         </div>
 
         {/* Action controllers */}
@@ -378,77 +442,22 @@ export default function DashboardView({
           </div>
 
           <div className="space-y-6">
-            {/* Anker Brand (Your brand) */}
-            <div className="space-y-2">
-              <div className="flex justify-between text-xs items-center">
-                <span className="font-semibold text-primary">{brandName} (Your Brand)</span>
-                <div className="flex items-center gap-2">
-                  <button onClick={() => adjustShare('Anker', -2)} className="px-1 text-[10px] bg-surface-container-high border border-outline-variant hover:bg-primary hover:text-on-primary rounded font-bold transition-all">-2%</button>
-                  <span className="font-mono text-on-surface font-bold">{brandPercentages.Anker.toFixed(1)}%</span>
-                  <button onClick={() => adjustShare('Anker', 2)} className="px-1 text-[10px] bg-surface-container-high border border-outline-variant hover:bg-primary hover:text-on-primary rounded font-bold transition-all">+2%</button>
+            {competitorEntries.map((entry) => (
+              <div key={entry.name} className="space-y-2">
+                <div className="flex justify-between text-xs items-center">
+                  <span className={`font-semibold ${entry.isBrand ? 'text-primary' : 'text-on-surface-variant'}`}>
+                    {entry.name}{entry.isBrand ? ' (Your Brand)' : ''}
+                  </span>
+                  <span className="font-mono text-on-surface font-bold">{entry.value.toFixed(1)}%</span>
+                </div>
+                <div className="h-3 w-full bg-surface-container-highest rounded-full overflow-hidden">
+                  <div
+                    className={`h-full rounded-full transition-all duration-300 ${entry.isBrand ? 'bg-primary' : 'bg-outline'}`}
+                    style={{ width: `${Math.min(100, entry.value)}%` }}
+                  ></div>
                 </div>
               </div>
-              <div className="h-3 w-full bg-surface-container-highest rounded-full overflow-hidden">
-                <div 
-                  className="h-full bg-primary rounded-full transition-all duration-300" 
-                  style={{ width: `${brandPercentages.Anker}%` }}
-                ></div>
-              </div>
-            </div>
-
-            {/* Baseus Brand */}
-            <div className="space-y-2">
-              <div className="flex justify-between text-xs items-center">
-                <span className="font-semibold text-on-surface-variant">Baseus</span>
-                <div className="flex items-center gap-2">
-                  <button onClick={() => adjustShare('Baseus', -2)} className="px-1 text-[10px] bg-surface-container-high border border-outline-variant hover:bg-outline hover:text-on-surface rounded font-bold transition-all">-2%</button>
-                  <span className="font-mono text-on-surface-variant">{brandPercentages.Baseus.toFixed(1)}%</span>
-                  <button onClick={() => adjustShare('Baseus', 2)} className="px-1 text-[10px] bg-surface-container-high border border-outline-variant hover:bg-outline hover:text-on-surface rounded font-bold transition-all">+2%</button>
-                </div>
-              </div>
-              <div className="h-3 w-full bg-surface-container-highest rounded-full overflow-hidden">
-                <div 
-                  className="h-full bg-outline rounded-full transition-all duration-300" 
-                  style={{ width: `${brandPercentages.Baseus}%` }}
-                ></div>
-              </div>
-            </div>
-
-            {/* UGREEN Brand */}
-            <div className="space-y-2">
-              <div className="flex justify-between text-xs items-center">
-                <span className="font-semibold text-on-surface-variant">UGREEN</span>
-                <div className="flex items-center gap-2">
-                  <button onClick={() => adjustShare('UGREEN', -2)} className="px-1 text-[10px] bg-surface-container-high border border-outline-variant hover:bg-outline-variant hover:text-on-surface rounded font-bold transition-all">-2%</button>
-                  <span className="font-mono text-on-surface-variant">{brandPercentages.UGREEN.toFixed(1)}%</span>
-                  <button onClick={() => adjustShare('UGREEN', 2)} className="px-1 text-[10px] bg-surface-container-high border border-outline-variant hover:bg-outline-variant hover:text-on-surface rounded font-bold transition-all">+2%</button>
-                </div>
-              </div>
-              <div className="h-3 w-full bg-surface-container-highest rounded-full overflow-hidden">
-                <div 
-                  className="h-full bg-outline-variant rounded-full transition-all duration-300" 
-                  style={{ width: `${brandPercentages.UGREEN}%` }}
-                ></div>
-              </div>
-            </div>
-
-            {/* Belkin Brand */}
-            <div className="space-y-2">
-              <div className="flex justify-between text-xs items-center">
-                <span className="font-semibold text-on-surface-variant">Belkin</span>
-                <div className="flex items-center gap-2">
-                  <button onClick={() => adjustShare('Belkin', -1)} className="px-1 text-[10px] bg-surface-container-high border border-outline-variant hover:bg-outline-variant hover:text-on-surface rounded font-bold transition-all">-1%</button>
-                  <span className="font-mono text-on-surface-variant opacity-80">{brandPercentages.Belkin.toFixed(1)}%</span>
-                  <button onClick={() => adjustShare('Belkin', 1)} className="px-1 text-[10px] bg-surface-container-high border border-outline-variant hover:bg-outline-variant hover:text-on-surface rounded font-bold transition-all">+1%</button>
-                </div>
-              </div>
-              <div className="h-3 w-full bg-surface-container-highest rounded-full overflow-hidden opacity-85">
-                <div 
-                  className="h-full bg-outline-variant/60 rounded-full transition-all duration-300" 
-                  style={{ width: `${brandPercentages.Belkin}%` }}
-                ></div>
-              </div>
-            </div>
+            ))}
           </div>
         </div>
 
@@ -471,36 +480,29 @@ export default function DashboardView({
           </div>
 
           <div id="citations-list" className="space-y-2.5">
-            {[
-              { rank: '01', source: 'The Verge', sub: 'Tech & Culture', count: '1,204', label: 'Top Citation', type: 'top' },
-              { rank: '02', source: 'TechRadar', sub: 'Consumer Tech', count: '982', label: '+5% MoM', type: 'growth' },
-              { rank: '03', source: 'CNET', sub: 'Review Hub', count: '741', label: '+2% MoM', type: 'growth' },
-              { rank: '04', source: 'Digital Trends', sub: 'Digital Life', count: '533', label: '-1.2%', type: 'drop' },
-            ].map((media) => (
+            {(citationData.length > 0 ? citationData : [
+              { domain: 'theverge.com', count: 0, urls: [] },
+            ]).slice(0, 4).map((media, index) => (
               <div 
-                key={media.rank} 
+                key={media.domain} 
                 className="p-3 flex items-center justify-between rounded bg-surface-container-lowest border border-outline-variant/30 hover:border-primary/40 group cursor-pointer transition-all duration-150"
               >
                 <div className="flex items-center gap-3">
                   <div className="w-8 h-8 rounded bg-surface-container-high border border-outline-variant flex items-center justify-center font-bold text-xs text-on-surface-variant font-mono">
-                    {media.rank}
+                    {String(index + 1).padStart(2, '0')}
                   </div>
                   <div>
                     <h4 className="text-sm font-semibold text-on-surface group-hover:text-primary transition-colors flex items-center gap-1.5">
-                      <span>{media.source}</span>
+                      <span>{media.domain}</span>
                     </h4>
-                    <p className="text-[10px] text-on-surface-variant">{media.sub}</p>
+                    <p className="text-[10px] text-on-surface-variant">Citation source</p>
                   </div>
                 </div>
 
                 <div className="text-right">
                   <p className="font-mono text-sm font-bold text-on-surface">{media.count}</p>
-                  <span className={`text-[9px] font-semibold font-mono ${
-                    media.type === 'top' 
-                      ? 'text-secondary' 
-                      : (media.type === 'growth' ? 'text-green-400' : 'text-red-400')
-                  }`}>
-                    {media.label}
+                  <span className="text-[9px] font-semibold font-mono text-secondary">
+                    {media.count > 0 ? 'Cited' : 'No data'}
                   </span>
                 </div>
               </div>

@@ -1,0 +1,34 @@
+# =============================================================================
+# Wrangler 本地开发密钥
+# wrangler dev 启动时自动加载本文件，无需 wrangler secret put
+# 复制模板：cp .dev.vars.example .dev.vars
+# 生产环境请改用：wrangler secret put <变量名>
+# 注意：本文件已被 git 忽略，请勿提交
+# =============================================================================
+
+# OpenAI API Key
+# 用途：openai 模型扫描（gpt-4o-mini）+ 品牌情感二次裁决
+# 获取：https://platform.openai.com/api-keys
+# 格式：sk-...
+# 未配置时：openai 模型跳过；情感分析回退为 Neutral
+OPENAI_API_KEY=
+
+# Google Gemini API Key
+# 用途：gemini 模型扫描（Gemini 1.5 Flash）
+# 获取：https://aistudio.google.com/apikey
+# 格式：AIza...
+# 未配置时：gemini 模型跳过
+GEMINI_API_KEY=
+
+# DeepSeek API Key
+# 用途：deepseek 模型扫描（deepseek-chat）
+# 获取：https://platform.deepseek.com/api_keys
+# 格式：sk-...
+# 未配置时：deepseek 模型跳过
+DEEPSEEK_API_KEY=
+
+# API Bearer Token（可选）
+# 用途：保护 /api 接口；请求需携带 Header: Authorization: Bearer <token>
+# 留空：关闭鉴权（本地开发推荐留空）
+# 生产环境：建议设置，wrangler secret put API_TOKEN
+API_TOKEN=

@@ -1,0 +1,12 @@
+name = "ai-sov-monitor"
+compatibility_date = "2025-06-01"
+compatibility_flags = ["nodejs_compat"]
+pages_build_output_dir = "ai-sov-monitor/dist"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "ai-sov-monitor"
+database_id = "f5783c2f-bbb5-4d53-ba4e-71aaf2394dbe"
+
+[vars]
+ENVIRONMENT = "production"

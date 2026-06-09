@@ -20,6 +20,7 @@ import {
   AlertTriangle
 } from 'lucide-react';
 import { Campaign, LogItem, EngineItem } from '../types';
+import { api } from '../api/client';
 
 interface CampaignsSettingsViewProps {
   brandName: string;
@@ -28,6 +29,10 @@ interface CampaignsSettingsViewProps {
   setCampaigns: (updater: Campaign[] | ((prev: Campaign[]) => Campaign[])) => void;
   logs: LogItem[];
   setLogs: (updater: LogItem[] | ((prev: LogItem[]) => LogItem[])) => void;
+  activeCampaignId: string | null;
+  setActiveCampaignId: (id: string | null) => void;
+  onRefreshCampaigns: () => Promise<void>;
+  campaignsLoading: boolean;
 }
 
 export default function CampaignsSettingsView({
@@ -36,7 +41,11 @@ export default function CampaignsSettingsView({
   campaigns,
   setCampaigns,
   logs,
-  setLogs
+  setLogs,
+  activeCampaignId,
+  setActiveCampaignId,
+  onRefreshCampaigns,
+  campaignsLoading,
 }: CampaignsSettingsViewProps) {
   // New Campaign Form states
   const [newBrand, setNewBrand] = useState('Acme Corp');
@@ -75,86 +84,119 @@ export default function CampaignsSettingsView({
     setEngines(engines.map(eng => eng.id === id ? { ...eng, enabled: !eng.enabled } : eng));
   };
 
-  // Launch simulated dispatcher that appends real-time logs and updates our Active Campaign table state
-  const handleLaunchDispatcher = () => {
+  const handleLaunchDispatcher = async () => {
     if (isInitializing) return;
-    
+
     setIsInitializing(true);
     setInitProgress(10);
 
-    const interval = setInterval(() => {
-      setInitProgress(prev => {
-        if (prev >= 100) {
-          clearInterval(interval);
-          
-          // Append new created campaign
-          const newCampaign: Campaign = {
-            id: String(Date.now()),
-            targetBrand: newBrand,
-            competitors: [...competitorTags],
-            status: 'Active',
-            nodesCount: competitorTags.length + 1,
-            promptsCount: 1,
-            lastRun: 'Just now'
-          };
+    try {
+      const prompts = promptsText
+        .split('\n')
+        .map((line) => line.trim())
+        .filter(Boolean);
 
-          setCampaigns(prevCamps => [newCampaign, ...prevCamps]);
+      const enabledModels = engines
+        .filter((eng) => eng.enabled)
+        .map((eng) => {
+          if (eng.id === 'gpt') return 'openai';
+          if (eng.id === 'gemini') return 'gemini';
+          return 'deepseek';
+        }) as Array<'openai' | 'gemini' | 'deepseek'>;
 
-          // Push fresh logs on successful creation
-          const newSuccessLog: LogItem = {
-            id: String(Date.now() + 1),
-            model: 'DeepSeek-V3',
-            campaign: newBrand,
-            status: 'SUCCESS',
-            message: `${newBrand} Evaluation Sync complete`,
-            timestamp: new Date().toLocaleTimeString(),
-            latency: '1.4s'
-          };
+      setInitProgress(35);
 
-          const newSuccessLog2: LogItem = {
-            id: String(Date.now() + 2),
-            model: 'GPT-4o-mini',
-            campaign: newBrand,
-            status: 'SUCCESS',
-            message: `Initiated health tracker check`,
-            timestamp: new Date().toLocaleTimeString(),
-            latency: '340ms'
-          };
-
-          setLogs((prevLogs: LogItem[]) => [newSuccessLog, newSuccessLog2, ...prevLogs]);
-
-          // Sync Global user brand name to Anker or newly created Brand
-          setBrandName(newBrand);
-          setIsInitializing(false);
-          return 100;
-        }
-        return prev + 15;
+      const { campaign } = await api.createCampaign({
+        brand_name: newBrand.trim(),
+        competitors: competitorTags,
+        prompts,
+        models: enabledModels.length > 0 ? enabledModels : ['openai', 'gemini', 'deepseek'],
       });
-    }, 400);
+
+      setInitProgress(65);
+
+      const runResult = await api.runCampaign(campaign.id);
+      setInitProgress(100);
+
+      await onRefreshCampaigns();
+      setBrandName(campaign.brand_name);
+      setActiveCampaignId(campaign.id);
+
+      const newSuccessLog: LogItem = {
+        id: String(Date.now()),
+        model: 'Dispatcher',
+        campaign: campaign.brand_name,
+        status: 'SUCCESS',
+        message: `Scan complete: ${runResult.tasks} tasks, ${runResult.failures} failures`,
+        timestamp: new Date().toLocaleTimeString(),
+        latency: '—',
+      };
+      setLogs((prevLogs: LogItem[]) => [newSuccessLog, ...prevLogs]);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Unknown error';
+      setLogs((prevLogs: LogItem[]) => [
+        {
+          id: String(Date.now()),
+          model: 'Dispatcher',
+          campaign: newBrand,
+          status: 'FAILED',
+          message,
+          timestamp: new Date().toLocaleTimeString(),
+          latency: 'Error',
+        },
+        ...prevLogs,
+      ]);
+    } finally {
+      setIsInitializing(false);
+    }
   };
 
-  const handleDeleteCampaign = (id: string) => {
-    setCampaigns((prev: Campaign[]) => prev.filter(c => c.id !== id));
+  const handleDeleteCampaign = async (id: string) => {
+    try {
+      await api.deleteCampaign(id);
+      await onRefreshCampaigns();
+      if (activeCampaignId === id) {
+        setActiveCampaignId(null);
+      }
+    } catch (error) {
+      alert(error instanceof Error ? error.message : 'Delete failed');
+    }
     setActiveMenuId(null);
   };
 
-  const handleForceRun = (id: string, name: string) => {
-    // Append forced logs immediately
-    const forceLog: LogItem = {
-      id: String(Date.now()),
-      model: 'GPT-4o',
-      campaign: name,
-      status: 'SUCCESS',
-      message: `Manual force sync requested. Checked 5 nodes.`,
-      timestamp: new Date().toLocaleTimeString(),
-      latency: '2.1s'
-    };
-    setLogs((prev: LogItem[]) => [forceLog, ...prev]);
+  const handleForceRun = async (id: string, name: string) => {
+    try {
+      const runResult = await api.runCampaign(id);
+      await onRefreshCampaigns();
+      const forceLog: LogItem = {
+        id: String(Date.now()),
+        model: 'Dispatcher',
+        campaign: name,
+        status: 'SUCCESS',
+        message: `Manual scan: ${runResult.tasks} tasks, ${runResult.failures} failures`,
+        timestamp: new Date().toLocaleTimeString(),
+        latency: '—',
+      };
+      setLogs((prevLogs: LogItem[]) => [forceLog, ...prevLogs]);
+    } catch (error) {
+      setLogs((prevLogs: LogItem[]) => [
+        {
+          id: String(Date.now()),
+          model: 'Dispatcher',
+          campaign: name,
+          status: 'FAILED',
+          message: error instanceof Error ? error.message : 'Run failed',
+          timestamp: new Date().toLocaleTimeString(),
+          latency: 'Error',
+        },
+        ...prevLogs,
+      ]);
+    }
     setActiveMenuId(null);
   };
 
   return (
-    <div id="campaigns-settings-view-stage" className="flex flex-col lg:flex-row gap-5 py-4 w-full h-[calc(100vh-80px)] overflow-hidden">
+    <div id="campaigns-settings-view-stage" className="flex flex-col lg:flex-row gap-5 py-4 w-full lg:h-[calc(100dvh-8.5rem)] overflow-hidden">
       
       {/* Scrollable Main Column (Active list + settings configuration form) */}
       <div id="settings-scroll-column" className="flex-1 overflow-y-auto pr-1 h-full space-y-6">
@@ -183,7 +225,20 @@ export default function CampaignsSettingsView({
                 </tr>
               </thead>
               <tbody className="divide-y divide-outline-variant/40">
-                {campaigns.map((camp) => (
+                {campaignsLoading ? (
+                  <tr>
+                    <td colSpan={4} className="px-4 py-8 text-center text-xs text-on-surface-variant">
+                      Loading campaigns from API...
+                    </td>
+                  </tr>
+                ) : campaigns.length === 0 ? (
+                  <tr>
+                    <td colSpan={4} className="px-4 py-8 text-center text-xs text-on-surface-variant">
+                      No campaigns yet. Create one below to start monitoring.
+                    </td>
+                  </tr>
+                ) : (
+                campaigns.map((camp) => (
                   <tr key={camp.id} className="hover:bg-surface-container-high transition-colors group">
                     <td className="px-4 py-3.5">
                       <span className="font-semibold text-on-surface text-sm flex items-center gap-2">
@@ -233,7 +288,7 @@ export default function CampaignsSettingsView({
                           
                           <button 
                             disabled={camp.targetBrand === brandName}
-                            onClick={() => { setBrandName(camp.targetBrand); setActiveMenuId(null); }}
+                            onClick={() => { setBrandName(camp.targetBrand); setActiveCampaignId(camp.id); setActiveMenuId(null); }}
                             className="w-full py-1.5 px-2 font-semibold hover:bg-surface-container rounded text-left flex items-center gap-2 text-on-surface-variant disabled:opacity-40"
                           >
                             <Activity className="w-3.5 h-3.5" />
@@ -253,7 +308,8 @@ export default function CampaignsSettingsView({
                       )}
                     </td>
                   </tr>
-                ))}
+                ))
+                )}
               </tbody>
             </table>
           </div>

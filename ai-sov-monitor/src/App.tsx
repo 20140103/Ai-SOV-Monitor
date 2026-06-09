@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { 
   TabType, 
   Campaign, 
@@ -25,14 +25,10 @@ import {
   AlertTriangle, 
   Sliders, 
   Monitor,
-  Heart,
-  HelpCircle,
-  ExternalLink,
-  ChevronRight,
-  Info
 } from 'lucide-react';
 
 import { useLanguage } from './LanguageContext';
+import { api, mapCampaignToUi } from './api/client';
 
 export default function App() {
   const { t } = useLanguage();
@@ -43,12 +39,35 @@ export default function App() {
   const [searchTerm, setSearchTerm] = useState<string>('');
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
-  // Active Campaigns State list
-  const [campaigns, setCampaigns] = useState<Campaign[]>([
-    { id: 'c1', targetBrand: 'CloudScale AI', competitors: ['AWS', 'GCP', 'Azure'], status: 'Active', nodesCount: 4, promptsCount: 5, lastRun: '12 mins ago' },
-    { id: 'c2', targetBrand: 'Vertex Data', competitors: ['OpenAI', 'Anthropic'], status: 'Idle', nodesCount: 7, promptsCount: 2, lastRun: '2 hours ago' },
-    { id: 'c3', targetBrand: 'Nexus Core', competitors: ['HuggingFace', 'Replicate'], status: 'Quota Alert', nodesCount: 2, promptsCount: 9, lastRun: '1 day ago' },
-  ]);
+  const [activeCampaignId, setActiveCampaignId] = useState<string | null>(null);
+  const [campaigns, setCampaigns] = useState<Campaign[]>([]);
+  const [campaignsLoading, setCampaignsLoading] = useState(true);
+
+  const refreshCampaigns = useCallback(async () => {
+    try {
+      const { campaigns: apiCampaigns } = await api.listCampaigns();
+      const mapped = apiCampaigns.map(mapCampaignToUi);
+      setCampaigns(mapped);
+      setActiveCampaignId((current) => {
+        if (current && mapped.some((item) => item.id === current)) return current;
+        return mapped[0]?.id ?? null;
+      });
+      if (mapped.length > 0) {
+        setBrandName((currentBrand) => {
+          const stillExists = mapped.some((item) => item.targetBrand === currentBrand);
+          return stillExists ? currentBrand : mapped[0].targetBrand;
+        });
+      }
+    } catch (error) {
+      console.error('Failed to load campaigns:', error);
+    } finally {
+      setCampaignsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void refreshCampaigns();
+  }, []);
 
   // Execution History Sidebar Diagnostic Logs
   const [logs, setLogs] = useState<LogItem[]>([
@@ -246,6 +265,7 @@ export default function App() {
           <DashboardView 
             brandName={brandName}
             setBrandName={setBrandName}
+            campaignId={activeCampaignId}
             onNavigateToEngines={() => setActiveTab(TabType.Engines)}
           />
         );
@@ -302,6 +322,10 @@ export default function App() {
             setCampaigns={setCampaigns}
             logs={logs}
             setLogs={setLogs}
+            activeCampaignId={activeCampaignId}
+            setActiveCampaignId={setActiveCampaignId}
+            onRefreshCampaigns={refreshCampaigns}
+            campaignsLoading={campaignsLoading}
           />
         );
       default:
@@ -384,14 +408,14 @@ export default function App() {
         />
 
         {/* Dynamic Inner Panel View stage */}
-        <div id="inner-view-scroll-viewport" className="flex-1 overflow-y-auto px-4 lg:px-6 pt-4 pb-20 custom-scrollbar relative z-10">
+        <div id="inner-view-scroll-viewport" className="flex-1 overflow-y-auto px-4 lg:px-6 pt-4 pb-20 md:pb-4 custom-scrollbar relative z-10 min-h-0">
           <div className="max-w-[1440px] mx-auto w-full">
             {renderActiveView()}
           </div>
         </div>
 
-        {/* Desktop Absolute Footer bar to represent clean integrity */}
-        <footer id="global-desktop-footer" className="hidden md:flex justify-between items-center px-6 py-3 border-t border-outline-variant bg-surface/80 backdrop-blur-md absolute bottom-0 left-64 right-0 z-30">
+        {/* Desktop Footer — in flex flow, not absolute */}
+        <footer id="global-desktop-footer" className="hidden md:flex shrink-0 justify-between items-center px-6 py-3 border-t border-outline-variant bg-surface/80 backdrop-blur-md z-30">
           <p className="text-[10px] text-on-surface-variant font-mono">
             AI-SOV Monitor Engine v4.2.0 • {t('landing.syncing_24_7')} • © 2026 AI-SOV Labs 
           </p>
