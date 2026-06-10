@@ -15,19 +15,20 @@ import {
   LineChart,
   Shield,
   Sparkles,
+  Github,
 } from 'lucide-react';
 import { useLanguage } from '../LanguageContext';
 import { useAuth } from '../auth/AuthContext';
 import DocsPage from './DocsPage';
 import UserProfilePage from './UserProfilePage';
 import MarketingUserMenu from './MarketingUserMenu';
+import { SITE_HOST, SITE_URL, GITHUB_REPO_URL } from '../constants/site';
 
 interface MarketingHomePageProps {
   onSignIn: () => void;
   onRegister: () => void;
   onGetStarted: () => void;
   onCreateCampaign: () => void;
-  onViewDemo: () => void;
   onLogout: () => void;
 }
 
@@ -38,7 +39,6 @@ export default function MarketingHomePage({
   onRegister,
   onGetStarted,
   onCreateCampaign,
-  onViewDemo,
   onLogout,
 }: MarketingHomePageProps) {
   const { t, language, setLanguage } = useLanguage();
@@ -214,9 +214,27 @@ export default function MarketingHomePage({
             <button onClick={openDocs} className="hover:text-on-surface transition-colors">
               {t('marketing.nav_docs')}
             </button>
+            <a
+              href={GITHUB_REPO_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 hover:text-on-surface transition-colors"
+            >
+              <Github className="w-4 h-4" />
+              {t('marketing.nav_github')}
+            </a>
           </nav>
 
           <div className="flex items-center gap-2 shrink-0">
+            <a
+              href={GITHUB_REPO_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              title={t('marketing.nav_github')}
+              className="md:hidden p-2 text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high rounded-lg transition-colors"
+            >
+              <Github className="w-4 h-4" />
+            </a>
             <button
               onClick={() => setLanguage(language === 'en' ? 'zh' : 'en')}
               className="hidden sm:flex px-2.5 py-1.5 text-[11px] font-mono font-bold border border-outline-variant rounded-lg hover:border-primary transition-colors"
@@ -287,6 +305,15 @@ export default function MarketingHomePage({
             <span className="w-1.5 h-1.5 rounded-full bg-primary animate-pulse" />
             {t('marketing.hero_badge')}
           </p>
+          <a
+            href={GITHUB_REPO_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 mb-4 text-xs font-medium text-on-surface-variant hover:text-primary transition-colors"
+          >
+            <Github className="w-4 h-4" />
+            {t('marketing.github_link')}
+          </a>
           <h1 className="font-headline text-4xl sm:text-5xl md:text-6xl font-extrabold tracking-tight text-on-surface leading-[1.1] mb-6 text-balance">
             {t('marketing.hero_title')}
           </h1>
@@ -301,12 +328,14 @@ export default function MarketingHomePage({
               {t('marketing.hero_cta_primary')}
               <ArrowRight className="w-4 h-4" />
             </button>
-            <button
-              onClick={onViewDemo}
-              className="w-full sm:w-auto px-8 py-3.5 border border-outline-variant bg-surface text-on-surface font-semibold rounded-xl hover:bg-surface-container-high transition-all text-sm"
+            <a
+              href={SITE_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="w-full sm:w-auto px-8 py-3.5 border border-outline-variant bg-surface text-on-surface font-semibold rounded-xl hover:bg-surface-container-high transition-all text-sm text-center"
             >
               {t('marketing.hero_cta_secondary')}
-            </button>
+            </a>
           </div>
         </div>
 
@@ -320,7 +349,7 @@ export default function MarketingHomePage({
                 <span className="w-2.5 h-2.5 rounded-full bg-green-500/80" />
               </div>
               <span className="flex-1 text-center font-mono text-[10px] text-outline">
-                ai-sov-monitor.pages.dev / dashboard
+                {SITE_HOST} / dashboard
               </span>
             </div>
             <div className="p-4 md:p-6 grid grid-cols-12 gap-3 bg-surface-container-lowest">
@@ -569,7 +598,25 @@ export default function MarketingHomePage({
                   <button onClick={openDocs}>{t('marketing.nav_docs')}</button>
                 </li>
                 <li>
-                  <button onClick={onViewDemo}>{t('marketing.hero_cta_secondary')}</button>
+                  <a
+                    href={SITE_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="hover:text-primary transition-colors"
+                  >
+                    {t('marketing.hero_cta_secondary')}
+                  </a>
+                </li>
+                <li>
+                  <a
+                    href={GITHUB_REPO_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 hover:text-primary transition-colors"
+                  >
+                    <Github className="w-3.5 h-3.5" />
+                    {t('marketing.nav_github')}
+                  </a>
                 </li>
               </ul>
             </div>
@@ -590,12 +637,23 @@ export default function MarketingHomePage({
             </div>
           </div>
         </div>
-        <div className="max-w-6xl mx-auto mt-8 pt-6 border-t border-outline-variant/50 flex flex-col sm:flex-row justify-between gap-2 text-[10px] text-outline font-mono">
+        <div className="max-w-6xl mx-auto mt-8 pt-6 border-t border-outline-variant/50 flex flex-col sm:flex-row justify-between gap-3 text-[10px] text-outline font-mono">
           <span>© 2026 AI-SOV Labs. {t('marketing.footer_rights')}</span>
-          <span className="flex items-center gap-1.5">
-            <Globe className="w-3 h-3" />
-            {t('marketing.footer_built')}
-          </span>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <span className="flex items-center gap-1.5">
+              <Globe className="w-3 h-3" />
+              {t('marketing.footer_built')}
+            </span>
+            <a
+              href={GITHUB_REPO_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex items-center gap-1.5 hover:text-primary transition-colors"
+            >
+              <Github className="w-3 h-3" />
+              {t('marketing.github_link')}
+            </a>
+          </div>
         </div>
       </footer>
     </div>

@@ -3,6 +3,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import { API_PUBLIC_BASE } from '../constants/site';
+
 export type DocSectionId =
   | 'getting-started'
   | 'dashboard'
@@ -198,7 +200,7 @@ export const docsContent: Record<'en' | 'zh', DocsLocaleContent> = {
           'Campaign config and scan results live in Cloudflare D1 (SQLite). API keys are stored as Worker secrets, never in the browser. Enable API_TOKEN in production to protect write endpoints.',
       },
     ],
-    apiIntro: 'Base URL: https://ai-sov-monitor.pages.dev/api (or /api in local dev). All responses are JSON unless noted.',
+    apiIntro: `Base URL: ${API_PUBLIC_BASE} (or /api in local dev). All responses are JSON unless noted.`,
     apiRows: [
       { method: 'GET', path: '/health', desc: 'Health check' },
       { method: 'GET/POST', path: '/campaigns', desc: 'List or create campaigns' },
@@ -364,7 +366,7 @@ export const docsContent: Record<'en' | 'zh', DocsLocaleContent> = {
           'Campaign 配置与扫描结果存储在 Cloudflare D1（SQLite）。API Key 以 Worker secret 保存，不会进入浏览器。生产环境建议启用 API_TOKEN 保护写接口。',
       },
     ],
-    apiIntro: 'Base URL：https://ai-sov-monitor.pages.dev/api（本地开发为 /api）。默认返回 JSON。',
+    apiIntro: `Base URL：${API_PUBLIC_BASE}（本地开发为 /api）。默认返回 JSON。`,
     apiRows: [
       { method: 'GET', path: '/health', desc: '健康检查' },
       { method: 'GET/POST', path: '/campaigns', desc: '列表 / 创建 Campaign' },

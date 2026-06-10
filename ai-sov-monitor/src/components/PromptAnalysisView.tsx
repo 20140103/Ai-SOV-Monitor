@@ -21,6 +21,7 @@ import { PromptAnalysis } from '../types';
 import { api } from '../api/client';
 import { buildPromptAnalysis, groupResultsByPrompt } from '../api/mappers';
 import { useLanguage } from '../LanguageContext';
+import { CHART_MODEL_KEYS, MODEL_DISPLAY } from '../constants/aiModels';
 
 interface PromptAnalysisViewProps {
   brandName: string;
@@ -51,10 +52,10 @@ export default function PromptAnalysisView({
   const modelFilters = useMemo(
     () => [
       { label: t('engines.all_models'), value: '' },
-      { label: 'GPT-4o-mini', value: 'openai' },
-      { label: 'Gemini 1.5 Flash', value: 'gemini' },
-      { label: 'DeepSeek V3', value: 'deepseek' },
-      { label: 'Perplexity Sonar', value: 'perplexity' },
+      ...CHART_MODEL_KEYS.map((key) => ({
+        label: MODEL_DISPLAY[key].filterLabel,
+        value: key,
+      })),
     ],
     [t],
   );
@@ -137,9 +138,7 @@ export default function PromptAnalysisView({
   const filteredResponses = (activePromptData?.responses ?? [])
     .filter((resp) => {
       if (!selectedEngineFilter) return true;
-      const filterLabel =
-        modelFilters.find((item) => item.value === selectedEngineFilter)?.label ?? '';
-      return resp.engine.toLowerCase().includes(filterLabel.toLowerCase().split(' ')[0]);
+      return resp.modelId === selectedEngineFilter;
     })
     .sort((a, b) => {
       if (sortOrder === 'rank') {

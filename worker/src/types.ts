@@ -1,7 +1,7 @@
 export type Sentiment = 'Positive' | 'Neutral' | 'Negative';
 export type RunStatus = 'pending' | 'running' | 'done' | 'failed';
 export type ResultRunStatus = 'done' | 'failed' | 'cached';
-export type AiModel = 'openai' | 'gemini' | 'deepseek' | 'perplexity';
+export type AiModel = 'openai' | 'gemini' | 'deepseek' | 'perplexity' | 'qwen' | 'doubao';
 
 export interface CitationItem {
   domain: string;
@@ -94,6 +94,10 @@ export interface Env {
   GEMINI_API_KEY?: string;
   DEEPSEEK_API_KEY?: string;
   PERPLEXITY_API_KEY?: string;
+  DASHSCOPE_API_KEY?: string;
+  DASHSCOPE_MODEL?: string;
+  DOUBAO_API_KEY?: string;
+  DOUBAO_MODEL?: string;
   CF_ACCOUNT_ID?: string;
   CF_AI_GATEWAY_ID?: string;
   CF_AIG_CACHE_TTL?: string;

@@ -166,7 +166,6 @@ export default function App() {
           onRegister={() => enterApp(TabType.Dashboard, 'register')}
           onGetStarted={() => enterApp(TabType.Dashboard, 'register')}
           onCreateCampaign={() => enterApp(TabType.Settings, 'register')}
-          onViewDemo={() => enterApp(TabType.Engines, 'login')}
           onLogout={handleLogout}
         />
         <AuthModal />

@@ -33,6 +33,27 @@ DEEPSEEK_API_KEY=
 # 未配置时：perplexity 模型跳过
 PERPLEXITY_API_KEY=
 
+# 阿里云 DashScope API Key（通义千问）
+# 用途：qwen 模型扫描（默认 qwen-plus）
+# 获取：https://dashscope.console.aliyun.com/apiKey
+# 未配置时：qwen 模型跳过
+DASHSCOPE_API_KEY=
+
+# 通义千问模型名（可选，默认 qwen-plus）
+# 示例：qwen-plus / qwen-turbo / qwen-max
+DASHSCOPE_MODEL=
+
+# 火山引擎方舟 API Key（豆包）
+# 用途：doubao 模型扫描
+# 获取：https://console.volcengine.com/ark
+# 未配置时：doubao 模型跳过
+DOUBAO_API_KEY=
+
+# 豆包推理接入点 ID 或模型名（可选）
+# 方舟控制台创建的 endpoint id，如 ep-2024xxxx-xxxxx
+# 留空时使用 doubao-pro-32k
+DOUBAO_MODEL=
+
 # API Bearer Token（可选）
 # 用途：服务级访问（Scheduler / 脚本）；与用户 JWT 二选一或并存
 # 留空：仅 JWT 用户鉴权（若配置了 JWT_SECRET）
@@ -62,6 +83,7 @@ CF_AIG_CACHE_TTL=86400
 
 # 启用联网搜索：OpenAI search-preview + Gemini google_search
 # 设为 1 或 true 启用
+# OpenAI search-preview + Gemini google_search + 千问 enable_search
 ENABLE_WEB_SEARCH=
 
 # Slack Incoming Webhook（可选）

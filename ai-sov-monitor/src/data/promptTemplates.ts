@@ -57,6 +57,16 @@ export const PROMPT_TEMPLATES: PromptTemplate[] = [
       'Which brand do experts recommend most often?',
     ],
   },
+  {
+    id: 'cn-general',
+    category: 'China · General',
+    category_zh: '中国 · 通用推荐',
+    prompts: [
+      '2026年值得买的iPhone 15快充头有哪些推荐？',
+      '性价比高的氮化镓充电器品牌对比',
+      '无线充电宝哪个牌子口碑最好？',
+    ],
+  },
 ];
 
 export const MODEL_OPTIONS = [
@@ -64,6 +74,8 @@ export const MODEL_OPTIONS = [
   { id: 'gemini', apiId: 'gemini' as const, name: 'Gemini', sub: '1.5 / 2.0 Flash' },
   { id: 'deepseek', apiId: 'deepseek' as const, name: 'DeepSeek', sub: 'DeepSeek Chat' },
   { id: 'perplexity', apiId: 'perplexity' as const, name: 'Perplexity', sub: 'Sonar (Online)' },
+  { id: 'qwen', apiId: 'qwen' as const, name: '通义千问', sub: 'Qwen Plus' },
+  { id: 'doubao', apiId: 'doubao' as const, name: '豆包', sub: 'Doubao Pro' },
 ];
 
 const DRAFT_KEY = 'ai-sov-campaign-draft';

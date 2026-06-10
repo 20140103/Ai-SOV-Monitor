@@ -1,12 +1,12 @@
 import type { PromptAnalysis, ModelResponse } from '../types';
 import type { SovResultItem } from './client';
+import { MODEL_DISPLAY, type AiModelId } from '../constants/aiModels';
 
-const MODEL_META: Record<string, { label: string; color: string }> = {
-  openai: { label: 'GPT-4o-mini', color: '#10a37f' },
-  gemini: { label: 'Gemini 1.5 Flash', color: '#4285f4' },
-  deepseek: { label: 'DeepSeek V3', color: '#ffb787' },
-  perplexity: { label: 'Perplexity Sonar', color: '#20b2aa' },
-};
+const MODEL_META: Record<string, { label: string; color: string }> = Object.fromEntries(
+  (Object.entries(MODEL_DISPLAY) as [AiModelId, (typeof MODEL_DISPLAY)[AiModelId]][]).map(
+    ([key, meta]) => [key, { label: meta.label, color: meta.color }],
+  ),
+);
 
 function parseCitations(raw: string | null): Array<{ url: string }> {
   if (!raw) return [];
@@ -33,6 +33,7 @@ export function mapResultToModelResponse(item: SovResultItem): ModelResponse {
   const meta = MODEL_META[item.model_name] ?? { label: item.model_name, color: '#888888' };
   return {
     id: String(item.id),
+    modelId: item.model_name,
     engine: meta.label,
     engineColor: meta.color,
     mentioned: item.is_mentioned === 1,

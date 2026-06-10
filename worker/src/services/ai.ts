@@ -24,6 +24,10 @@ function hasModelKey(env: Env, model: AiModel): boolean {
       return Boolean(env.DEEPSEEK_API_KEY);
     case 'perplexity':
       return Boolean(env.PERPLEXITY_API_KEY);
+    case 'qwen':
+      return Boolean(env.DASHSCOPE_API_KEY);
+    case 'doubao':
+      return Boolean(env.DOUBAO_API_KEY);
     default:
       return false;
   }
@@ -184,6 +188,80 @@ async function callPerplexity(
   };
 }
 
+async function callQwen(
+  prompt: string,
+  env: Env,
+  _skipCache: boolean,
+): Promise<{ text: string; status: 'done' | 'cached' }> {
+  const model = env.DASHSCOPE_MODEL?.trim() || 'qwen-plus';
+  const url = 'https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions';
+  const webSearch = isWebSearchEnabled(env);
+
+  const body: Record<string, unknown> = {
+    model,
+    temperature: 0.2,
+    messages: [{ role: 'user', content: prompt }],
+  };
+  if (webSearch) {
+    body.enable_search = true;
+  }
+
+  const response = await fetch(url, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${env.DASHSCOPE_API_KEY}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(body),
+  });
+
+  if (!response.ok) {
+    throw new Error(`Qwen HTTP ${response.status}: ${await response.text()}`);
+  }
+
+  const data = (await response.json()) as {
+    choices?: Array<{ message?: { content?: string } }>;
+  };
+  return {
+    text: data.choices?.[0]?.message?.content?.trim() ?? '',
+    status: 'done',
+  };
+}
+
+async function callDoubao(
+  prompt: string,
+  env: Env,
+  _skipCache: boolean,
+): Promise<{ text: string; status: 'done' | 'cached' }> {
+  const model = env.DOUBAO_MODEL?.trim() || 'doubao-pro-32k';
+  const url = 'https://ark.cn-beijing.volces.com/api/v3/chat/completions';
+
+  const response = await fetch(url, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${env.DOUBAO_API_KEY}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      model,
+      temperature: 0.2,
+      messages: [{ role: 'user', content: prompt }],
+    }),
+  });
+
+  if (!response.ok) {
+    throw new Error(`Doubao HTTP ${response.status}: ${await response.text()}`);
+  }
+
+  const data = (await response.json()) as {
+    choices?: Array<{ message?: { content?: string } }>;
+  };
+  return {
+    text: data.choices?.[0]?.message?.content?.trim() ?? '',
+    status: 'done',
+  };
+}
+
 async function callModelOnce(
   model: AiModel,
   prompt: string,
@@ -199,6 +277,10 @@ async function callModelOnce(
       return callDeepSeek(prompt, env, skipCache);
     case 'perplexity':
       return callPerplexity(prompt, env, skipCache);
+    case 'qwen':
+      return callQwen(prompt, env, skipCache);
+    case 'doubao':
+      return callDoubao(prompt, env, skipCache);
     default:
       throw new Error(`Unsupported model: ${model}`);
   }

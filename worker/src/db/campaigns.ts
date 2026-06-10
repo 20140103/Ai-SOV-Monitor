@@ -38,7 +38,7 @@ function validatePrompts(prompts: string[] | undefined): string[] {
 }
 
 function validateModels(models: AiModel[] | undefined): AiModel[] {
-  const allowed: AiModel[] = ['openai', 'gemini', 'deepseek', 'perplexity'];
+  const allowed: AiModel[] = ['openai', 'gemini', 'deepseek', 'perplexity', 'qwen', 'doubao'];
   const list = (models ?? DEFAULT_MODELS).filter((m) => allowed.includes(m));
   return list.length > 0 ? list : DEFAULT_MODELS;
 }

@@ -33,7 +33,7 @@ export interface Campaign {
   prompts?: string[];
   isActive?: boolean;
   cronSchedule?: string;
-  models?: Array<'openai' | 'gemini' | 'deepseek' | 'perplexity'>;
+  models?: Array<'openai' | 'gemini' | 'deepseek' | 'perplexity' | 'qwen' | 'doubao'>;
 }
 
 export interface LogItem {
@@ -62,6 +62,7 @@ export interface Citation {
 
 export interface ModelResponse {
   id: string;
+  modelId?: string;
   engine: string;
   engineColor: string;
   mentioned: boolean;

@@ -93,7 +93,7 @@ export interface ApiCampaign {
   competitors: string[];
   prompts: string[];
   cron_schedule: string;
-  models: Array<'openai' | 'gemini' | 'deepseek' | 'perplexity'>;
+  models: Array<'openai' | 'gemini' | 'deepseek' | 'perplexity' | 'qwen' | 'doubao'>;
   is_active: boolean;
   created_at: string;
   updated_at: string;
@@ -180,7 +180,7 @@ export const api = {
     competitors?: string[];
     prompts?: string[];
     cron_schedule?: string;
-    models?: Array<'openai' | 'gemini' | 'deepseek' | 'perplexity'>;
+    models?: Array<'openai' | 'gemini' | 'deepseek' | 'perplexity' | 'qwen' | 'doubao'>;
     is_active?: boolean;
   }) =>
     request<{ campaign: ApiCampaign }>('/campaigns', {
@@ -193,7 +193,7 @@ export const api = {
     competitors: string[];
     prompts: string[];
     cron_schedule: string;
-    models: Array<'openai' | 'gemini' | 'deepseek' | 'perplexity'>;
+    models: Array<'openai' | 'gemini' | 'deepseek' | 'perplexity' | 'qwen' | 'doubao'>;
     is_active: boolean;
   }>) =>
     request<{ campaign: ApiCampaign }>(`/campaigns/${id}`, {

@@ -6,40 +6,125 @@
 
 | 属性 | 值 |
 |------|-----|
-| 版本 | v1.0.0 (MVP) |
-| 生产地址 | https://ai-sov-monitor.pages.dev |
-| 状态 | 开发中 |
+| 版本 | v1.1.0 |
+| **在线演示** | **https://sov.xuzhen.top** |
+| 生产地址 | https://sov.xuzhen.top |
+| API 基址 | https://sov.xuzhen.top/api |
+| Pages 默认域 | https://ai-sov-monitor.pages.dev |
+| 开源仓库 | https://github.com/20140103/Ai-SOV-Monitor |
+| 状态 | 持续迭代 |
+
+> **在线演示**：访问 [sov.xuzhen.top](https://sov.xuzhen.top) 可浏览营销首页与产品文档；注册账号后即可创建 Campaign、触发扫描并查看看板。无需本地部署即可体验完整 SaaS 流程。
 
 ## 功能概览
 
-- **Campaign 管理** — 配置品牌词、竞品、测试 Prompt、调度策略与监测模型
-- **多模型调度** — 并行请求 OpenAI / Gemini / DeepSeek，单模型故障不阻断整体任务
+- **Campaign 管理** — 多项目并行，配置品牌词、竞品、测试 Prompt、调度策略与监测模型
+- **多模型调度** — 并行请求 OpenAI / Gemini / DeepSeek / Perplexity / 通义千问 / 豆包，单模型故障不阻断整体任务
 - **语义解析** — 提取提及率、推荐顺位、引用链接与情感倾向
 - **监控看板** — SOV 趋势线、竞品横向对比、引用源热力榜、Prompt 级明细
+- **SaaS 多租户** — 邮箱注册登录、JWT 会话、Campaign 按用户隔离
+- **国际化** — 中英文界面切换，营销页与控制台均支持
 - **定时扫描** — 独立 Scheduler Worker，每日 UTC 02:00 自动执行，06:00 漏跑补偿
 - **AI Gateway** — 可选经 CF AI Gateway 代理，24h 缓存降低 Token 消耗
 - **告警通知** — SOV 下降、扫描失败、低于 benchmark 等规则，支持 Slack Webhook
+- **数据导出** — Prompt 级结果 CSV 导出，便于二次分析
+- **开源可部署** — MIT/Apache 前端 + 完整 Worker 源码，可自托管至 Cloudflare
+
+## 产品功能
+
+### GEO / SOV 监测
+
+面向 **Generative Engine Optimization（GEO）** 场景，自动向多个 AI 搜索引擎发送行业 Prompt，统计品牌在回答中的 **Share of Voice（声量占比）**：
+
+- 按 Campaign 配置品牌词与 1～5 个竞品词
+- 支持最多 50 条行业测试 Prompt（可引用内置模板库）
+- 计算各模型、各 Prompt 下的提及率与推荐顺位
+- 趋势图展示 SOV 随时间变化，便于评估 GEO 策略效果
+
+### 多模型并行调度
+
+一次扫描并行调用已配置的 AI 模型，结果独立落库、互不影响：
+
+| 能力 | 说明 |
+|------|------|
+| 并行请求 | `Promise.allSettled`，单模型超时/5xx 不阻断其他模型 |
+| 自动重试 | 失败最多重试 3 次，指数退避 |
+| 联网搜索 | OpenAI / Gemini / 千问 / Perplexity 等支持联网检索（需配置 `ENABLE_WEB_SEARCH=1`） |
+| 缓存 | 可选 CF AI Gateway，相同 Prompt 24h 内命中缓存 |
+| 手动触发 | 控制台一键「立即扫描」，跳过缓存获取最新结果 |
+
+### 竞品与引用分析
+
+- **竞品横向对比**：同一 Prompt 下各品牌提及频次与顺位分布
+- **引用源热力榜**：聚合 AI 回答中的外链域名，识别被频繁引用的媒体/测评站
+- **Prompt 级明细**：逐条查看原始回答、解析结果、情感标签与引用链接
+- **CSV 导出**：按时间范围导出明细，对接 BI 或外部分享
+
+### 项目管理与 SaaS
+
+- **多 Campaign**：顶栏全局切换，localStorage 记住当前项目
+- **用户隔离**：每个账号仅可见、操作自己的 Campaign
+- **Campaign 设置**：品牌/竞品/Prompt/模型/ Cron / Slack Webhook 一站式配置
+- **扫描状态**：实时展示最近一次扫描进度与失败模型
+
+### 告警与运维
+
+- SOV 较基准下降、扫描失败、低于阈值等规则
+- Slack Webhook 推送（可测试连通性）
+- 独立 Scheduler Worker + 漏跑补偿 Cron
+- `/api/health` 健康检查，便于监控探活
+
+### 开发者友好
+
+- 同域 REST API（`/api/*`），Bearer JWT 或 `API_TOKEN` 鉴权
+- 内置产品文档页（操作手册、FAQ、API 参考）
+- 单命令 `npm run dev` 本地联调，单命令 `npm run deploy` 生产发布
+
+## 竞品对比
+
+AI-SOV Monitor 聚焦 **AI 搜索引擎中的品牌声量**，与传统 SEO 工具及通用 AI 监测产品在能力边界上互补而非完全替代：
+
+| 能力维度 | AI-SOV Monitor | 传统 SEO（Ahrefs / SEMrush 等） | 手动测试（ChatGPT 网页） | 商业 GEO 工具（Profound / Otterly 等） |
+|----------|----------------|-----------------------------------|--------------------------|----------------------------------------|
+| **监测对象** | ChatGPT、Gemini、DeepSeek、Perplexity、千问、豆包等 AI 回答 |  Google/Bing 自然排名、外链、关键词 | 单次对话，无历史 | 部分 AI 引擎，视产品而定 |
+| **SOV / 提及率** | ✅ 自动化统计，多 Prompt 批量 | ❌ 不覆盖 AI 推荐 | ⚠️ 人工估算 | ✅ 通常支持 |
+| **竞品对比** | ✅ 同 Prompt 多品牌横向对比 | ⚠️ 多为搜索排名而非 AI 推荐 | ❌ 需重复提问 | ✅ 通常支持 |
+| **引用源分析** | ✅ 域名级 Citations 热力榜 | ⚠️ 反向链接 ≠ AI 引用 | ❌ 需人工复制链接 | ✅ 部分产品支持 |
+| **多模型覆盖** | ✅ 6 模型可配置，开源可扩展 | ❌ | ❌ 一次一个界面 | ⚠️ 模型数量因产品而异 |
+| **定时自动扫描** | ✅ Cron + 手动触发 | ✅ | ❌ | ✅ |
+| **数据导出 / API** | ✅ CSV + REST API | ✅ | ❌ | ⚠️ 视套餐 |
+| **开源 / 自托管** | ✅ 完整源码，Cloudflare 部署 | ❌ | — | ❌ |
+| **定价** | 自托管按 API Token 计费 | 订阅制（较高） | 免费但不可规模化 | 订阅制（通常较高） |
+| **适用场景** | 跨境品牌 GEO、代理商多项目管理 | 经典 SEO、外链建设 | 偶尔 spot check | 企业级 GEO 监测 |
+
+**选型建议**：
+
+- 若核心诉求是 **Google 排名与外链**，仍需要 Ahrefs / SEMrush 等传统工具。
+- 若需要 **持续、可对比、多模型** 的 AI 声量数据，AI-SOV Monitor 提供开箱 SaaS（[在线演示](https://sov.xuzhen.top)）与开源自托管两种路径。
+- 商业 GEO 产品往往在 UI、报告与客户成功上更成熟；本项目的优势在于 **透明、可定制、多模型聚合与低成本 Serverless 架构**。
 
 ## 技术架构
 
 基于 Cloudflare Serverless 生态，**前端与 API 合并为同一个 Pages 项目**：
 
 ```
-                         ┌─────────────────────────────────────┐
-                         │   Cloudflare Pages: ai-sov-monitor   │
-                         │                                     │
-  浏览器 ── HTTPS ──────►│  /          →  React 静态资源        │
-                         │  /api/*     →  _worker.js (API)     │
-                         └──────────────┬──────────────────────┘
+                         ┌──────────────────────────────────────────────┐
+                         │  Cloudflare Pages: ai-sov-monitor            │
+                         │  自定义域: sov.xuzhen.top                       │
+                         │                                              │
+  浏览器 ── HTTPS ──────►│  /          →  React 静态资源（营销页+控制台）  │
+                         │  /api/*     →  _worker.js (REST API)          │
+                         └──────────────┬───────────────────────────────┘
                                         │
                            ┌────────────┼────────────┐
                            ▼            ▼            ▼
                      Cloudflare D1   CF AI Gateway   Slack Webhook
                      (SQLite)        (可选缓存)       (可选告警)
                            │            │
-                           └────────────┼────────────┐
-                                        ▼            ▼
-                                   OpenAI API   Gemini / DeepSeek
+                           └────────────┼────────────────────────┐
+                                        ▼                        ▼
+                              OpenAI · Gemini · DeepSeek · Perplexity
+                              通义千问 (DashScope) · 豆包 (火山方舟)
 ```
 
 | 层级 | 技术 | 目录 |
@@ -164,6 +249,12 @@ printf '%s' 'your-key' | wrangler pages secret put DEEPSEEK_API_KEY --project-na
 # 其他可选 Key
 wrangler pages secret put OPENAI_API_KEY --project-name ai-sov-monitor
 wrangler pages secret put GEMINI_API_KEY --project-name ai-sov-monitor
+wrangler pages secret put DASHSCOPE_API_KEY --project-name ai-sov-monitor
+wrangler pages secret put DOUBAO_API_KEY --project-name ai-sov-monitor
+
+# 可选：指定模型/接入点（留空则用默认 qwen-plus / doubao-pro-32k）
+wrangler pages secret put DASHSCOPE_MODEL --project-name ai-sov-monitor
+wrangler pages secret put DOUBAO_MODEL --project-name ai-sov-monitor
 
 # 生产环境建议开启 API 鉴权
 wrangler pages secret put API_TOKEN --project-name ai-sov-monitor
@@ -193,7 +284,7 @@ Scheduler 需配置与 Pages 相同的 D1 绑定及 AI API Secrets（在 Cloudfl
 | `CF_ACCOUNT_ID` | Cloudflare Account ID，启用 AI Gateway 时必填 |
 | `CF_AI_GATEWAY_ID` | AI Gateway ID |
 | `CF_AIG_CACHE_TTL` | Gateway 缓存 TTL（秒），默认 86400 |
-| `ENABLE_WEB_SEARCH` | 设为 `1` 启用 OpenAI/Gemini 联网搜索 |
+| `ENABLE_WEB_SEARCH` | 设为 `1` 启用 OpenAI/Gemini/千问 联网搜索 |
 | `SLACK_WEBHOOK_URL` | Slack Incoming Webhook，扫描后推送告警 |
 
 ### 首次部署前
@@ -201,6 +292,12 @@ Scheduler 需配置与 Pages 相同的 D1 绑定及 AI API Secrets（在 Cloudfl
 1. 在 Cloudflare Dashboard 创建 D1 数据库 `ai-sov-monitor`
 2. 将 `wrangler.toml` 中的 `database_id` 替换为实际 ID
 3. 执行 `npm run deploy`
+
+### 自定义域名
+
+生产环境使用自定义域名 **sov.xuzhen.top**（API 同域：`https://sov.xuzhen.top/api`）。
+
+在 Cloudflare Dashboard → Pages → `ai-sov-monitor` → **Custom domains** 中添加 `sov.xuzhen.top`，按提示在 DNS 中添加 CNAME 记录指向 Pages 项目即可。前端构建保持 `VITE_API_BASE_URL=/api`，无需为域名单独改代码。
 
 ## API 接口
 
@@ -246,7 +343,7 @@ printf '%s' 'your-strong-random-secret' | wrangler pages secret put JWT_SECRET -
 
 **密码规则**：至少 8 位，包含字母与数字。
 
-## 监测模型（MVP）
+## 监测模型
 
 | 标识 | 模型 | 说明 |
 |------|------|------|
@@ -254,8 +351,10 @@ printf '%s' 'your-strong-random-secret' | wrangler pages secret put JWT_SECRET -
 | `gemini` | Gemini 1.5 / 2.0 Flash | Google Gemini API |
 | `deepseek` | DeepSeek Chat | DeepSeek API |
 | `perplexity` | Sonar / Sonar Pro | Perplexity 联网搜索 API |
+| `qwen` | 通义千问 (qwen-plus 等) | 阿里云 DashScope，可选联网 |
+| `doubao` | 豆包 (doubao-pro-32k 等) | 火山方舟 API |
 
-未配置对应 API Key 的模型将在扫描时跳过。
+未配置对应 API Key 的模型将在扫描时跳过。Key 名称见 [生产密钥](#生产密钥) 一节。
 
 ## 常用命令
 
@@ -273,9 +372,11 @@ printf '%s' 'your-strong-random-secret' | wrangler pages secret put JWT_SECRET -
 
 ## 文档
 
+- **在线演示** — [https://sov.xuzhen.top](https://sov.xuzhen.top)（营销首页 → 注册 → 控制台）
 - **产品文档页** — 首页顶栏「文档」或控制台 Sidebar「规范与接口文档」，含操作手册、FAQ、API 参考（支持 `#docs` 直达）
 - [产品需求文档 (PRD)](docs/AI-SOV-Monitor-PRD-v1.0.md) — 功能需求、架构设计、数据库 Schema、版本规划
 - [PRD 原始文档 (Word)](docs/AI-SOV-Monitor-PRD-v1.0.docx)
+- [GitHub 仓库](https://github.com/20140103/Ai-SOV-Monitor) — Issue / PR 欢迎贡献
 
 ## License
 

@@ -17,8 +17,12 @@ import { MetricCard } from '../types';
 import { api, CitationPoint, CompetitorPoint, SovTrendPoint } from '../api/client';
 import { computeDashboardKpis } from '../api/mappers';
 import { useLanguage } from '../LanguageContext';
-
-type ChartKey = 'openai' | 'gemini' | 'deepseek' | 'perplexity';
+import {
+  CHART_MODEL_KEYS,
+  MODEL_DISPLAY,
+  emptyChartPoint,
+  type AiModelId,
+} from '../constants/aiModels';
 
 interface DashboardViewProps {
   brandName: string;
@@ -67,10 +71,10 @@ export default function DashboardView({
   const modelOptions = useMemo(
     () => [
       { label: t('dashboard.all_models'), value: '' },
-      { label: 'ChatGPT', value: 'openai' },
-      { label: 'Gemini', value: 'gemini' },
-      { label: 'DeepSeek', value: 'deepseek' },
-      { label: 'Perplexity', value: 'perplexity' },
+      ...CHART_MODEL_KEYS.map((key) => ({
+        label: MODEL_DISPLAY[key].chartLegend,
+        value: key,
+      })),
     ],
     [t],
   );
@@ -175,11 +179,11 @@ export default function DashboardView({
   const chartPoints = useMemo(() => {
     if (sovTrend.length === 0) return [];
 
-    const byDate = new Map<string, Record<ChartKey, number>>();
+    const byDate = new Map<string, Record<AiModelId, number>>();
     for (const point of sovTrend) {
-      const model = point.model_name as ChartKey;
-      if (!['openai', 'gemini', 'deepseek', 'perplexity'].includes(model)) continue;
-      const current = byDate.get(point.date) ?? { openai: 0, gemini: 0, deepseek: 0, perplexity: 0 };
+      const model = point.model_name as AiModelId;
+      if (!CHART_MODEL_KEYS.includes(model)) continue;
+      const current = byDate.get(point.date) ?? emptyChartPoint();
       current[model] = point.mention_rate;
       byDate.set(point.date, current);
     }
@@ -190,7 +194,7 @@ export default function DashboardView({
     }));
   }, [sovTrend]);
 
-  const getSvgPath = (key: ChartKey) => {
+  const getSvgPath = (key: AiModelId) => {
     if (chartPoints.length === 0) return '';
     const divisor = Math.max(chartPoints.length - 1, 1);
     return chartPoints
@@ -390,23 +394,18 @@ export default function DashboardView({
             </p>
           </div>
 
-          <div className="flex items-center gap-4 flex-wrap">
-            <div className="flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-full bg-primary status-glow"></span>
-              <span className="font-mono text-[10px] text-on-surface-variant">ChatGPT-4o</span>
-            </div>
-            <div className="flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-full bg-secondary glow-amber"></span>
-              <span className="font-mono text-[10px] text-on-surface-variant">Gemini 1.5</span>
-            </div>
-            <div className="flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-full bg-tertiary glow-purple"></span>
-              <span className="font-mono text-[10px] text-on-surface-variant">DeepSeek</span>
-            </div>
-            <div className="flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-full bg-[#20b2aa]"></span>
-              <span className="font-mono text-[10px] text-on-surface-variant">Perplexity</span>
-            </div>
+          <div className="flex items-center gap-3 flex-wrap">
+            {CHART_MODEL_KEYS.map((key) => (
+              <div key={key} className="flex items-center gap-1.5">
+                <span
+                  className="w-2.5 h-2.5 rounded-full"
+                  style={{ backgroundColor: MODEL_DISPLAY[key].color }}
+                ></span>
+                <span className="font-mono text-[10px] text-on-surface-variant">
+                  {MODEL_DISPLAY[key].chartLegend}
+                </span>
+              </div>
+            ))}
           </div>
         </div>
 
@@ -431,10 +430,15 @@ export default function DashboardView({
           </div>
 
           <svg className="w-full h-full overflow-visible relative z-10" viewBox="0 0 1000 200" preserveAspectRatio="none">
-            <path d={getSvgPath('openai')} fill="none" stroke="var(--color-primary)" strokeWidth="2.5" />
-            <path d={getSvgPath('gemini')} fill="none" stroke="var(--color-secondary)" strokeWidth="2.5" />
-            <path d={getSvgPath('deepseek')} fill="none" stroke="var(--color-tertiary)" strokeWidth="2.5" />
-            <path d={getSvgPath('perplexity')} fill="none" stroke="#20b2aa" strokeWidth="2.5" />
+            {CHART_MODEL_KEYS.map((key) => (
+              <path
+                key={key}
+                d={getSvgPath(key)}
+                fill="none"
+                stroke={MODEL_DISPLAY[key].color}
+                strokeWidth="2.5"
+              />
+            ))}
 
             {chartHoverIndex !== null && chartPoints.length > 1 && (
               <line 
@@ -465,10 +469,17 @@ export default function DashboardView({
 
                   {chartHoverIndex === i && (
                     <>
-                      <circle cx={x} cy={180 - (pt.openai / 100) * 160} r="5" fill="var(--color-primary)" stroke="#ffffff" strokeWidth="2" />
-                      <circle cx={x} cy={180 - (pt.gemini / 100) * 160} r="5" fill="var(--color-secondary)" stroke="#ffffff" strokeWidth="2" />
-                      <circle cx={x} cy={180 - (pt.deepseek / 100) * 160} r="5" fill="var(--color-tertiary)" stroke="#ffffff" strokeWidth="2" />
-                      <circle cx={x} cy={180 - (pt.perplexity / 100) * 160} r="5" fill="#20b2aa" stroke="#ffffff" strokeWidth="2" />
+                      {CHART_MODEL_KEYS.map((key) => (
+                        <circle
+                          key={key}
+                          cx={x}
+                          cy={180 - (pt[key] / 100) * 160}
+                          r="5"
+                          fill={MODEL_DISPLAY[key].color}
+                          stroke="#ffffff"
+                          strokeWidth="2"
+                        />
+                      ))}
                     </>
                   )}
                 </g>
@@ -499,22 +510,16 @@ export default function DashboardView({
                 <span className="text-[10px] text-primary font-semibold">{t('dashboard.active_sync')}</span>
               </div>
               <div className="space-y-1">
-                <div className="flex justify-between items-center text-primary">
-                  <span>● ChatGPT:</span>
-                  <span className="font-bold">{chartPoints[chartHoverIndex].openai}%</span>
-                </div>
-                <div className="flex justify-between items-center text-secondary">
-                  <span>● Gemini:</span>
-                  <span className="font-bold">{chartPoints[chartHoverIndex].gemini}%</span>
-                </div>
-                <div className="flex justify-between items-center text-tertiary">
-                  <span>● DeepSeek:</span>
-                  <span className="font-bold">{chartPoints[chartHoverIndex].deepseek}%</span>
-                </div>
-                <div className="flex justify-between items-center text-[#20b2aa]">
-                  <span>● Perplexity:</span>
-                  <span className="font-bold">{chartPoints[chartHoverIndex].perplexity}%</span>
-                </div>
+                {CHART_MODEL_KEYS.map((key) => (
+                  <div
+                    key={key}
+                    className="flex justify-between items-center"
+                    style={{ color: MODEL_DISPLAY[key].color }}
+                  >
+                    <span>● {MODEL_DISPLAY[key].chartLegend}:</span>
+                    <span className="font-bold">{chartPoints[chartHoverIndex][key]}%</span>
+                  </div>
+                ))}
               </div>
             </div>
           )}
